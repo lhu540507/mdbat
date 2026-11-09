@@ -114,8 +114,15 @@ fn main() {
                 ?settings.terminal_capabilities,
                 "settings"
             );
-            let resource_handler = mdcat::create_resource_handler(args.resource_access())
-                .expect("Failed to create resource handler");
+            let resource_handler = match mdcat::create_resource_handler(args.resource_access()) {
+                Ok(handler) => handler,
+                // Without a resource handler we cannot render at all; exit
+                // cleanly instead of panicking.
+                Err(error) => {
+                    eprintln!("Error: {error:#}");
+                    std::process::exit(128);
+                }
+            };
             // Decorations for the bat engine: like bat, show them when we
             // write to a terminal or to a pager, unless --plain was given.
             let decorations = (stdout_is_tty || paging) && !args.plain;

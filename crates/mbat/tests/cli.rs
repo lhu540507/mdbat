@@ -109,6 +109,27 @@ mod cli {
     }
 
     #[test]
+    fn mbat_pager_env_is_honoured() {
+        // $MBAT_PAGER takes precedence over $PAGER; a broken command must
+        // fail loudly instead of silently printing to stdout.
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("sample.md");
+        std::fs::write(&file, "# One\n").unwrap();
+        let output = mbat()
+            .args(["-p", file.to_str().unwrap()])
+            .env("MBAT_PAGER", "definitely-not-a-real-pager-command")
+            .env("PAGER", "cat")
+            .output()
+            .unwrap();
+        assert!(
+            !output.status.success(),
+            "expected failure with broken pager"
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("Failed to spawn pager"), "got: {stderr}");
+    }
+
+    #[test]
     fn markdown_grid_vertical_line() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("sample.md");
