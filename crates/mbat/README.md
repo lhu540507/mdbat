@@ -72,16 +72,20 @@ mdcat engine:
 Output:
 
 * `-p, --paginate` — always page; `-P, --no-pager` — never page
-  (default: page only if stdout is a terminal)
+  (default: page only if stdout is a terminal; like bat's `--paging=always`,
+  a pager writing to a pipe degrades to plain output)
 * `-c, --no-colour` — disable all colours and styles
 * `--columns N` — maximum number of columns
 * `--detect-terminal` — print the detected terminal and exit
 * `--fail` — exit on the first error
 * `--completions SHELL` — print shell completions
 
-The pager is taken from `$MBAT_PAGER` or `$PAGER`, and defaults to `less -r`.
-One pager wraps the output of all inputs, so mixed invocations page as a
-single document.
+The pager is taken from `$MBAT_PAGER`, `$MDCAT_PAGER` or `$PAGER`, and
+defaults to `less -r`.  One pager wraps the output of all inputs, so mixed
+invocations page as a single document.
+
+Markdown input is read as bytes with invalid UTF-8 shown as replacement
+characters, so every file renders.
 
 ## Examples
 

@@ -101,7 +101,9 @@ pub struct Args {
     pub ansi_only: bool,
 
     // Output handling
-    /// Paginate output with a pager like less (default: only if stdout is a terminal).
+    /// Paginate output with a pager like less (default: only if stdout is a
+    /// terminal).  Matches bat's `--paging=always`: when stdout is not a
+    /// terminal, the pager degrades to plain output.
     #[arg(short = 'p', long, overrides_with = "no_pager")]
     pub paginate: bool,
     /// Do not paginate output.  Overrides an earlier --paginate.

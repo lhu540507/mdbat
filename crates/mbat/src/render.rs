@@ -9,11 +9,11 @@
 
 use std::fmt;
 use std::fmt::Write as _;
-use std::io::Write;
+use std::fs::File;
+use std::io::{Read, Write};
 use std::path::Path;
 
 use anyhow::Context;
-use mdcat::read_input;
 use pulldown_cmark::{Options, Parser};
 use pulldown_cmark_mdcat::resources::ResourceUrlHandler;
 use pulldown_cmark_mdcat::{Environment, Settings};
@@ -105,6 +105,33 @@ pub struct BatOptions<'a> {
 }
 
 /// Print `filenames` with the bat engine to `writer`.
+/// Read `filename` (or standard input for `-`) and convert it to a string
+/// for display purposes.
+///
+/// Invalid UTF-8 becomes U+FFFD replacement characters instead of failing
+/// the whole render, like bat degrades unreadable bytes gracefully; the
+/// rendered text still shows what the file contains.  Returns the base
+/// directory to resolve relative resources against (the file's directory,
+/// or the current directory for standard input).
+fn read_input_lossy(filename: &str) -> anyhow::Result<(std::path::PathBuf, String)> {
+    let cwd = std::env::current_dir()?;
+    let mut bytes = Vec::new();
+    if filename == "-" {
+        std::io::stdin().lock().read_to_end(&mut bytes)?;
+    } else {
+        File::open(filename)?.read_to_end(&mut bytes)?;
+    }
+    let base_dir = if filename == "-" {
+        cwd
+    } else {
+        cwd.join(filename)
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or(cwd)
+    };
+    Ok((base_dir, String::from_utf8_lossy(&bytes).into_owned()))
+}
+
 ///
 /// Render markdown for `filename` into an in-memory buffer.
 ///
@@ -116,7 +143,7 @@ pub fn render_markdown_to_buffer(
     settings: &Settings,
     resource_handler: &dyn ResourceUrlHandler,
 ) -> anyhow::Result<Vec<u8>> {
-    let (base_dir, input) = read_input(filename)?;
+    let (base_dir, input) = read_input_lossy(filename)?;
     let parser = Parser::new_ext(
         &input,
         Options::ENABLE_TASKLISTS | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES,

@@ -130,6 +130,25 @@ mod cli {
     }
 
     #[test]
+    fn invalid_utf8_markdown_still_renders() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("binary-ish.md");
+        std::fs::write(&file, b"# Title\n\ninvalid: \xff\xfe bytes\n").unwrap();
+        let output = run_mbat(["-c", "-P", file.to_str().unwrap()]);
+        let stdout = std::str::from_utf8(&output.stdout).unwrap();
+        assert!(
+            output.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(stdout.contains("Title"), "got: {stdout}");
+        assert!(
+            stdout.contains('\u{fffd}'),
+            "expected replacement characters, got: {stdout}"
+        );
+    }
+
+    #[test]
     fn markdown_grid_vertical_line() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("sample.md");
