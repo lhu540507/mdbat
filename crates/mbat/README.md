@@ -1,0 +1,113 @@
+# mbat
+
+`cat` with superpowers: [mdcat] and [bat] fused into a single tool.
+
+[mdcat]: https://github.com/swsnr/mdcat
+[bat]: https://github.com/sharkdp/bat
+
+```
+$ mbat README.md        # rendered like mdcat does
+$ mbat src/main.rs      # highlighted like bat does
+$ mbat notes.md todo.py # mixed inputs, one pager
+```
+
+Markdown files (`.md`, `.markdown`, `.mdown`, `.mkdn`, `.mkd`, `.mdx`) are
+rendered with the **mdcat engine**: nice CommonMark rendering for terminals,
+inline links, inline images in supported terminals, and code block
+highlighting via syntect.  Everything else is shown with the **bat engine**
+(bat as a library): syntax highlighting, line numbers, a file name header, and
+a grid, just like `bat` would show it.
+
+Both engines get bat-style decorations in a terminal (or a pager): a
+`File: <name>` header and line numbers, framed exactly like bat's grid — a
+`│` separator between the number gutter and the content, `┬`/`┼`/`┴`
+junctions in the horizontal rules, and wrapped lines keep the frame with an
+empty number slot:
+
+```text
+─────┬──────────────────
+     │ File: sample.md
+─────┼──────────────────
+   1 │ rendered line one
+     │ wrapped continuation
+   2 │ next rendered line
+─────┴──────────────────
+```
+
+Use `--plain` for undecorated output, `-n` to force line numbers, `-c` to
+drop all colours.
+
+## Engine selection
+
+mbat picks an engine per input:
+
+1. `--markdown` / `-m` renders every input with the mdcat engine.
+2. `--no-markdown` / `-M`, or `--language` / `-l LANG` show every input with
+   the bat engine (use `-M` to see markdown sources highlighted, with line
+   numbers!).
+3. Standard input (`-`) defaults to the mdcat engine.
+4. Otherwise the file extension decides: markdown extensions get the mdcat
+   engine, everything else the bat engine.
+
+## Options
+
+Engine selection:
+
+* `-m, --markdown` — force the mdcat engine
+* `-M, --no-markdown` — force the bat engine
+* `-l, --language LANG` — syntax for the bat engine (implies `-M`)
+
+Decorations (both engines):
+
+* `-n, --line-numbers` — show line numbers for rendered Markdown or source code
+* `--plain` — no file name header, grid, or line numbers
+* `-t, --theme THEME` — highlighting theme (see `mbat --list-themes`)
+* `--list-themes` — list available themes and exit
+
+mdcat engine:
+
+* `--local-only` — do not load remote resources (e.g. images)
+* `--ansi` — skip terminal detection, use plain ANSI output
+
+Output:
+
+* `-p, --paginate` — always page; `-P, --no-pager` — never page
+  (default: page only if stdout is a terminal)
+* `-c, --no-colour` — disable all colours and styles
+* `--columns N` — maximum number of columns
+* `--detect-terminal` — print the detected terminal and exit
+* `--fail` — exit on the first error
+* `--completions SHELL` — print shell completions
+
+The pager is taken from `$MBAT_PAGER` or `$PAGER`, and defaults to `less -r`.
+One pager wraps the output of all inputs, so mixed invocations page as a
+single document.
+
+## Examples
+
+```console
+# Show a Markdown document, rendered
+$ mbat README.md
+
+# Show Markdown source instead, with line numbers
+$ mbat -M -n README.md
+
+# Read a diff from stdin (stdin defaults to markdown; force the bat engine)
+$ git diff | mbat -M
+
+# Force a language for stdin
+$ curl -s https://example.com/some.json | mbat -l json
+
+# Page everything explicitly
+$ mbat -p notes.md src/
+```
+
+## Building
+
+From the repository root: `cargo build -p mbat`.  Building requires `libcurl`.
+
+## Licence
+
+Like the rest of this repository: MPL-2.0 (and Apache-2.0 where noted).
+mdcat by Sebastian Wiesner and contributors; bat by David Peter and
+contributors are used as libraries under their respective licences.

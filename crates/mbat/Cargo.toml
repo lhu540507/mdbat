@@ -1,0 +1,38 @@
+[package]
+name = "mbat"
+description = "mdcat + bat in one tool: render markdown, highlight everything else"
+readme = "README.md"
+version = "0.1.0"
+keywords = ["markdown", "less", "cat", "bat", "syntax-highlighting"]
+categories.workspace = true
+homepage.workspace = true
+repository.workspace = true
+license.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow = { version = "1.0.89", default-features = false, features = ["std"] }
+# The bat half: use bat as a library to pretty-print everything that is not
+# markdown.  No git integration and no application features to keep the
+# dependency tree lean; use the same regex backend as mdcat (fancy-regex) so
+# that we get a single syntect.
+bat = { version = "0.26.1", default-features = false, features = ["paging", "regex-fancy"] }
+clap = { version = "4.5.17", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+clap_complete = "4.5.28"
+# mdcat, the other half: markdown rendering for terminals (vendored subset).
+mdcat = { path = "../mdcat" }
+pulldown-cmark = { workspace = true }
+pulldown-cmark-mdcat = { workspace = true, default-features = true }
+syntect = { workspace = true, features = ["default-syntaxes"] }
+tracing = { workspace = true }
+tracing-subscriber = { version = "0.3.18", default-features = false, features = ["env-filter", "std", "fmt", "ansi"] }
+# Only needed to explicitly init curl for remote markdown resources.
+curl = "0.4.47"
+
+[dev-dependencies]
+tempfile = "3.13.0"
+
+[target.'cfg(windows)'.dependencies]
+anstyle-query = { version = "1.1.0", default-features = false }
