@@ -1,6 +1,6 @@
 # mdbat
 
-`cat` with superpowers: [mdcat] and [bat] fused into a single tool.
+*markdown for bat* — `cat` with superpowers: [mdcat] and [bat] fused into a single tool.
 
 [mdcat]: https://github.com/swsnr/mdcat
 [bat]: https://github.com/sharkdp/bat
@@ -78,7 +78,12 @@ invocations page as a single document.
 
 ## Licence
 
-Copyright Sebastian Wiesner <sebastian@swsnr.de> (mdcat, vendored) and David
-Peter and contributors (bat, used as a library under MIT OR Apache-2.0); see
-[LICENSE](LICENSE).  The mdbat code itself is subject to the Mozilla Public
-License, v. 2.0, like the crates it grew out of.
+The mdbat code itself ([crates/mdbat](crates/mdbat)) is MIT licensed —
+Copyright (c) 2026 glc, see [crates/mdbat/LICENSE](crates/mdbat/LICENSE).
+
+The vendored crates keep their upstream licences, which also apply to this
+repository as a whole: [mdcat] and [pulldown-cmark-mdcat] by Sebastian
+Wiesner and contributors are MPL-2.0 (and Apache-2.0 where noted), see
+[LICENSE](LICENSE).  [bat] is used as a library under MIT OR Apache-2.0.
+
+[pulldown-cmark-mdcat]: https://github.com/swsnr/mdcat
