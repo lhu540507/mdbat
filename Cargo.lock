@@ -1302,7 +1302,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "mbat"
+name = "mdbat"
 version = "0.1.0"
 dependencies = [
  "anstyle-query",

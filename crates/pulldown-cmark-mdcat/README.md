@@ -31,9 +31,9 @@ License, v. 2.0, see [LICENSE](LICENSE), unless otherwise noted;
 some files are subject to the terms of the Apache 2.0 license,
 see <http://www.apache.org/licenses/LICENSE-2.0>
 
-## Local patches (mbat fork)
+## Local patches (mdbat fork)
 
-This crate is vendored into the mbat repository with small local patches:
+This crate is vendored into the mdbat repository with small local patches:
 
 - `Settings::mark_wrapped_continuations`: when enabled, every line that
   mdcat itself wrapped gets a `\u{16}` (SYN) marker prefix, so post-processors

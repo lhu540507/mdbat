@@ -1,5 +1,5 @@
 [package]
-name = "mbat"
+name = "mdbat"
 description = "mdcat + bat in one tool: render markdown, highlight everything else"
 readme = "README.md"
 version = "0.1.0"

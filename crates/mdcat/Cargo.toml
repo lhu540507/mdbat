@@ -1,6 +1,6 @@
 [package]
 name = "mdcat"
-description = "cat for markdown: Show markdown documents in terminals (vendored library subset for mbat)"
+description = "cat for markdown: Show markdown documents in terminals (vendored library subset for mdbat)"
 readme = "README.md"
 documentation = "https://docs.rs/mdcat"
 keywords = ["markdown", "less", "cat"]

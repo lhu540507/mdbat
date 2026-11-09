@@ -72,7 +72,7 @@ pub struct Settings<'a> {
     /// Prefix lines that mdcat wrapped with [`Self::WRAP_CONTINUATION_MARKER`].
     ///
     /// This is an integration escape hatch for tools that post-process the
-    /// rendered output, like mbat's line-numbered frame: the marker tells
+    /// rendered output, like mdbat's line-numbered frame: the marker tells
     /// wrapped continuation lines apart from regular lines, and consumers
     /// must strip it again before output.
     pub mark_wrapped_continuations: bool,

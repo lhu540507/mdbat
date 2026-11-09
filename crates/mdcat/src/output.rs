@@ -41,7 +41,7 @@ fn parse_env_var(name: &str) -> Result<Option<Vec<String>>> {
 }
 
 fn pager_from_env() -> Result<Vec<String>> {
-    for envvar in ["MBAT_PAGER", "MDCAT_PAGER", "PAGER"] {
+    for envvar in ["MDBAT_PAGER", "MDCAT_PAGER", "PAGER"] {
         event!(Level::TRACE, envvar, "looking for pager in environment");
         match parse_env_var(envvar) {
             // Continue looking

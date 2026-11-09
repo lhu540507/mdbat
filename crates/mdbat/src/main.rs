@@ -1,5 +1,5 @@
 // Copyright 2018-2020 Sebastian Wiesner <sebastian@swsnr.de>
-// Fused with bat for mbat.
+// Fused with bat for mdbat.
 
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
@@ -8,9 +8,9 @@
 #![deny(warnings, clippy::all)]
 #![forbid(unsafe_code)]
 
-//! mbat: show anything in the terminal.
+//! mdbat: show anything in the terminal.
 //!
-//! mbat fuses [mdcat] and [bat]: it renders markdown files like `mdcat` does,
+//! mdbat fuses [mdcat] and [bat]: it renders markdown files like `mdcat` does,
 //! and shows every other file like `bat` does, with syntax highlighting.
 //!
 //! [mdcat]: https://github.com/swsnr/mdcat
@@ -41,7 +41,7 @@ fn main() {
     // Setup tracing; disabled by default to keep the regular output clean.
     let filter = EnvFilter::builder()
         .with_default_directive(LevelFilter::OFF.into())
-        .with_env_var("MBAT_LOG")
+        .with_env_var("MDBAT_LOG")
         .from_env_lossy();
     tracing_subscriber::fmt::Subscriber::builder()
         .pretty()
@@ -50,11 +50,11 @@ fn main() {
         .init();
 
     let args = args::Args::parse();
-    event!(target: "mbat::main", tracing::Level::TRACE, ?args, "mbat arguments");
+    event!(target: "mdbat::main", tracing::Level::TRACE, ?args, "mdbat arguments");
 
     if let Some(shell) = args.completions {
         let mut command = args::Args::command();
-        generate(shell, &mut command, "mbat", &mut std::io::stdout());
+        generate(shell, &mut command, "mdbat", &mut std::io::stdout());
         std::process::exit(0);
     }
 
@@ -108,7 +108,7 @@ fn main() {
                 mark_wrapped_continuations: false,
             };
             event!(
-                target: "mbat::main",
+                target: "mdbat::main",
                 tracing::Level::TRACE,
                 ?settings.terminal_size,
                 ?settings.terminal_capabilities,
@@ -156,16 +156,16 @@ fn main() {
                     .with_max_columns(terminal_size.columns.saturating_sub(md_gutter as u16)),
                 syntax_set: settings.syntax_set,
                 theme: settings.theme,
-                // mbat post-processes the render into bat's numbered grid
+                // mdbat post-processes the render into bat's numbered grid
                 // frame, so it needs to know which lines mdcat wrapped.
                 mark_wrapped_continuations: true,
             };
-            event!(target: "mbat::main", tracing::Level::TRACE, md_gutter, ?md_settings.terminal_size, "markdown settings");
+            event!(target: "mdbat::main", tracing::Level::TRACE, md_gutter, ?md_settings.terminal_size, "markdown settings");
             args.filenames
                 .iter()
                 .try_fold(0, |code, filename| {
                     let engine = render::engine_for(filename, args.force_markdown(), args.force_bat());
-                    event!(target: "mbat::main", tracing::Level::DEBUG, filename, ?engine, "rendering");
+                    event!(target: "mdbat::main", tracing::Level::DEBUG, filename, ?engine, "rendering");
                     let result = match engine {
                         Engine::Markdown => {
                             // Keep every error in `result` so the common
@@ -201,7 +201,7 @@ fn main() {
                                 )
                                 .or_else(|error| {
                                     if error.kind() == std::io::ErrorKind::BrokenPipe {
-                                        event!(target: "mbat::main", tracing::Level::TRACE, "Ignoring broken pipe");
+                                        event!(target: "mdbat::main", tracing::Level::TRACE, "Ignoring broken pipe");
                                         Ok(())
                                     } else {
                                         Err(error)
@@ -236,6 +236,6 @@ fn main() {
             128
         }
     };
-    event!(target: "mbat::main", tracing::Level::TRACE, "Exiting with final exit code {}", exit_code);
+    event!(target: "mdbat::main", tracing::Level::TRACE, "Exiting with final exit code {}", exit_code);
     std::process::exit(exit_code);
 }

@@ -1,11 +1,11 @@
 // Copyright 2020 Sebastian Wiesner <sebastian@swsnr.de>
-// Fused for mbat.
+// Fused for mdbat.
 
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-//! Test the command line interface of mbat.
+//! Test the command line interface of mdbat.
 
 #![deny(warnings, clippy::all)]
 
@@ -13,8 +13,8 @@ mod cli {
     use std::io::Write as _;
     use std::process::{Command, Output, Stdio};
 
-    fn mbat() -> Command {
-        Command::new(env!("CARGO_BIN_EXE_mbat"))
+    fn mdbat() -> Command {
+        Command::new(env!("CARGO_BIN_EXE_mdbat"))
     }
 
     fn run_mbat<I, S>(args: I) -> Output
@@ -22,7 +22,7 @@ mod cli {
         I: IntoIterator<Item = S>,
         S: AsRef<std::ffi::OsStr>,
     {
-        mbat().args(args).output().unwrap()
+        mdbat().args(args).output().unwrap()
     }
 
     #[test]
@@ -55,7 +55,7 @@ mod cli {
     fn renders_markdown_file() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("sample.md");
-        std::fs::write(&file, "# Hello mbat\n\nSome *markdown* text.\n").unwrap();
+        std::fs::write(&file, "# Hello mdbat\n\nSome *markdown* text.\n").unwrap();
         let output = run_mbat([file.to_str().unwrap(), "-P"]);
         let stdout = std::str::from_utf8(&output.stdout).unwrap();
         assert!(
@@ -63,7 +63,7 @@ mod cli {
             "stderr: {}",
             String::from_utf8_lossy(&output.stderr)
         );
-        assert!(stdout.contains("Hello mbat"), "got: {stdout}");
+        assert!(stdout.contains("Hello mdbat"), "got: {stdout}");
         assert!(stdout.contains("markdown"), "got: {stdout}");
     }
 
@@ -93,7 +93,7 @@ mod cli {
         std::fs::write(&file, "# One\n").unwrap();
         // -p forces paging; PAGER=cat keeps the test hermetic and passes
         // everything straight through.
-        let output = mbat()
+        let output = mdbat()
             .args(["-p", file.to_str().unwrap()])
             .env("PAGER", "cat")
             .output()
@@ -110,14 +110,14 @@ mod cli {
 
     #[test]
     fn mbat_pager_env_is_honoured() {
-        // $MBAT_PAGER takes precedence over $PAGER; a broken command must
+        // $MDBAT_PAGER takes precedence over $PAGER; a broken command must
         // fail loudly instead of silently printing to stdout.
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("sample.md");
         std::fs::write(&file, "# One\n").unwrap();
-        let output = mbat()
+        let output = mdbat()
             .args(["-p", file.to_str().unwrap()])
-            .env("MBAT_PAGER", "definitely-not-a-real-pager-command")
+            .env("MDBAT_PAGER", "definitely-not-a-real-pager-command")
             .env("PAGER", "cat")
             .output()
             .unwrap();
@@ -155,7 +155,7 @@ mod cli {
         std::fs::write(&file, "# One\nTwo\n").unwrap();
         // Decorations on (paging), uncoloured so the grid characters are
         // easy to assert on.
-        let output = mbat()
+        let output = mdbat()
             .args(["-p", "-c", file.to_str().unwrap()])
             .env("PAGER", "cat")
             .output()
@@ -187,7 +187,7 @@ mod cli {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("long.md");
         std::fs::write(&file, format!("{}\n", "word ".repeat(60))).unwrap();
-        let output = mbat()
+        let output = mdbat()
             .args(["-p", "-c", file.to_str().unwrap()])
             .env("PAGER", "cat")
             .output()
@@ -209,7 +209,7 @@ mod cli {
 
     #[test]
     fn stdin_defaults_to_markdown() {
-        let mut child = mbat()
+        let mut child = mdbat()
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -234,7 +234,7 @@ mod cli {
     fn highlights_code_file() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("sample.py");
-        std::fs::write(&file, "print('hello mbat')\n").unwrap();
+        std::fs::write(&file, "print('hello mdbat')\n").unwrap();
         // Piped output: no decorations, so pass -n explicitly to check the
         // bat engine ran.
         let output = run_mbat([file.to_str().unwrap(), "-n", "-P"]);
@@ -244,7 +244,7 @@ mod cli {
             "stderr: {}",
             String::from_utf8_lossy(&output.stderr)
         );
-        assert!(stdout.contains("hello mbat"), "got: {stdout}");
+        assert!(stdout.contains("hello mdbat"), "got: {stdout}");
         assert!(
             stdout.contains('1'),
             "expected a line number, got: {stdout}"
@@ -317,6 +317,6 @@ mod cli {
         let output = run_mbat(["--completions", "bash"]);
         let stdout = std::str::from_utf8(&output.stdout).unwrap();
         assert!(output.status.success());
-        assert!(stdout.contains("mbat"), "got: {stdout}");
+        assert!(stdout.contains("mdbat"), "got: {stdout}");
     }
 }

@@ -1,11 +1,11 @@
 // Copyright 2020 Sebastian Wiesner <sebastian@swsnr.de>
-// Ported and fused for mbat.
+// Ported and fused for mdbat.
 
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-//! Argument parsing for mbat, a fusion of [mdcat] and [bat].
+//! Argument parsing for mdbat, a fusion of [mdcat] and [bat].
 //!
 //! [mdcat]: https://github.com/swsnr/mdcat
 //! [bat]: https://github.com/sharkdp/bat
@@ -16,7 +16,7 @@ use clap_complete::Shell;
 use mdcat::args::ResourceAccess;
 
 fn after_help() -> &'static str {
-    "mbat is mdcat and bat fused into a single tool:
+    "mdbat is mdcat and bat fused into a single tool:
 
   * Markdown files (.md and friends) are rendered like mdcat(1) does,
     with inline links, images and terminal integration.
@@ -25,7 +25,7 @@ fn after_help() -> &'static str {
 Engine selection: --markdown wins over --no-markdown and --language, which
 win over file extensions.  Standard input defaults to the markdown engine.
 
-See 'man 1 mdcat' and 'man 1 bat' for the two halves of mbat.
+See 'man 1 mdcat' and 'man 1 bat' for the two halves of mdbat.
 Report issues to <https://github.com/swsnr/mdcat>."
 }
 
@@ -41,7 +41,7 @@ You can obtain one at http://mozilla.org/MPL/2.0/."
     )
 }
 
-/// Whether and how mbat pages its output.
+/// Whether and how mdbat pages its output.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Paging {
     /// Always page, even when stdout is not a terminal.
@@ -54,7 +54,7 @@ pub enum Paging {
 
 #[derive(Debug, clap::Parser)]
 #[command(
-    name = "mbat",
+    name = "mdbat",
     version,
     about = "cat for everything: markdown rendering (mdcat) + syntax highlighting (bat)",
     after_help = after_help(),
@@ -171,27 +171,27 @@ mod tests {
     #[test]
     fn paging_flags() {
         use super::Paging;
-        let args = Args::parse_from(["mbat", "foo.md"]);
+        let args = Args::parse_from(["mdbat", "foo.md"]);
         assert_eq!(args.paging(), Paging::Auto);
-        let args = Args::parse_from(["mbat", "-p", "foo.md"]);
+        let args = Args::parse_from(["mdbat", "-p", "foo.md"]);
         assert_eq!(args.paging(), Paging::Always);
-        let args = Args::parse_from(["mbat", "-P", "foo.md"]);
+        let args = Args::parse_from(["mdbat", "-P", "foo.md"]);
         assert_eq!(args.paging(), Paging::Never);
         // Last flag wins, like in mdcat
-        let args = Args::parse_from(["mbat", "-p", "-P", "foo.md"]);
+        let args = Args::parse_from(["mdbat", "-p", "-P", "foo.md"]);
         assert_eq!(args.paging(), Paging::Never);
-        let args = Args::parse_from(["mbat", "-P", "-p", "foo.md"]);
+        let args = Args::parse_from(["mdbat", "-P", "-p", "foo.md"]);
         assert_eq!(args.paging(), Paging::Always);
     }
 
     #[test]
     fn engine_force_flags() {
-        let args = Args::parse_from(["mbat", "-m", "foo.rs"]);
+        let args = Args::parse_from(["mdbat", "-m", "foo.rs"]);
         assert!(args.force_markdown());
         assert!(!args.force_bat());
-        let args = Args::parse_from(["mbat", "-M", "foo.md"]);
+        let args = Args::parse_from(["mdbat", "-M", "foo.md"]);
         assert!(args.force_bat());
-        let args = Args::parse_from(["mbat", "-l", "python", "foo.md"]);
+        let args = Args::parse_from(["mdbat", "-l", "python", "foo.md"]);
         assert!(args.force_bat());
     }
 }

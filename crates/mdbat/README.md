@@ -1,4 +1,4 @@
-# mbat
+# mdbat
 
 `cat` with superpowers: [mdcat] and [bat] fused into a single tool.
 
@@ -6,9 +6,9 @@
 [bat]: https://github.com/sharkdp/bat
 
 ```
-$ mbat README.md        # rendered like mdcat does
-$ mbat src/main.rs      # highlighted like bat does
-$ mbat notes.md todo.py # mixed inputs, one pager
+$ mdbat README.md        # rendered like mdcat does
+$ mdbat src/main.rs      # highlighted like bat does
+$ mdbat notes.md todo.py # mixed inputs, one pager
 ```
 
 Markdown files (`.md`, `.markdown`, `.mdown`, `.mkdn`, `.mkd`, `.mdx`) are
@@ -39,7 +39,7 @@ drop all colours.
 
 ## Engine selection
 
-mbat picks an engine per input:
+mdbat picks an engine per input:
 
 1. `--markdown` / `-m` renders every input with the mdcat engine.
 2. `--no-markdown` / `-M`, or `--language` / `-l LANG` show every input with
@@ -61,7 +61,7 @@ Decorations (both engines):
 
 * `-n, --line-numbers` — show line numbers for rendered Markdown or source code
 * `--plain` — no file name header, grid, or line numbers
-* `-t, --theme THEME` — highlighting theme (see `mbat --list-themes`)
+* `-t, --theme THEME` — highlighting theme (see `mdbat --list-themes`)
 * `--list-themes` — list available themes and exit
 
 mdcat engine:
@@ -80,7 +80,7 @@ Output:
 * `--fail` — exit on the first error
 * `--completions SHELL` — print shell completions
 
-The pager is taken from `$MBAT_PAGER`, `$MDCAT_PAGER` or `$PAGER`, and
+The pager is taken from `$MDBAT_PAGER`, `$MDCAT_PAGER` or `$PAGER`, and
 defaults to `less -r`.  One pager wraps the output of all inputs, so mixed
 invocations page as a single document.
 
@@ -91,24 +91,24 @@ characters, so every file renders.
 
 ```console
 # Show a Markdown document, rendered
-$ mbat README.md
+$ mdbat README.md
 
 # Show Markdown source instead, with line numbers
-$ mbat -M -n README.md
+$ mdbat -M -n README.md
 
 # Read a diff from stdin (stdin defaults to markdown; force the bat engine)
-$ git diff | mbat -M
+$ git diff | mdbat -M
 
 # Force a language for stdin
-$ curl -s https://example.com/some.json | mbat -l json
+$ curl -s https://example.com/some.json | mdbat -l json
 
 # Page everything explicitly
-$ mbat -p notes.md src/
+$ mdbat -p notes.md src/
 ```
 
 ## Building
 
-From the repository root: `cargo build -p mbat`.  Building requires `libcurl`.
+From the repository root: `cargo build -p mdbat`.  Building requires `libcurl`.
 
 ## Licence
 

@@ -1,11 +1,11 @@
 // Copyright 2020 Sebastian Wiesner <sebastian@swsnr.de>
-// Fused for mbat.
+// Fused for mdbat.
 
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-//! Engine selection and the two halves of mbat.
+//! Engine selection and the two halves of mdbat.
 
 use std::fmt;
 use std::fmt::Write as _;
@@ -135,7 +135,7 @@ fn read_input_lossy(filename: &str) -> anyhow::Result<(std::path::PathBuf, Strin
 ///
 /// Render markdown for `filename` into an in-memory buffer.
 ///
-/// This is the mdcat engine, just buffered instead of streamed, so that mbat
+/// This is the mdcat engine, just buffered instead of streamed, so that mdbat
 /// can decorate the rendered output (line numbers need the total line count
 /// upfront, like bat numbers its output).
 pub fn render_markdown_to_buffer(
@@ -373,7 +373,7 @@ pub fn write_decorated_markdown(
 }
 
 /// Filenames may include `-` for standard input.  All inputs print in a
-/// single pass, decorated as given in `options`; mbat handles paging itself,
+/// single pass, decorated as given in `options`; mdbat handles paging itself,
 /// so bat's own pager is always off.
 pub fn print_with_bat(
     writer: &mut dyn Write,
@@ -394,7 +394,7 @@ pub fn print_with_bat(
             WrappingMode::Character
         } else {
             // The flag means whether the user explicitly disabled wrapping;
-            // mbat derives the mode itself, so pass `false` (the default).
+            // mdbat derives the mode itself, so pass `false` (the default).
             WrappingMode::NoWrapping(false)
         });
     if let Some(language) = options.language {

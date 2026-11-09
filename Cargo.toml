@@ -1,13 +1,13 @@
 [workspace]
 members = [
-    "crates/mbat",
+    "crates/mdbat",
     "crates/mdcat",
     "crates/pulldown-cmark-mdcat",
 ]
 resolver = "2"
 
 [workspace.package]
-# The two vendored crates keep their upstream identity; mbat versioned below.
+# The two vendored crates keep their upstream identity; mdbat versioned below.
 homepage = "https://github.com/swsnr/mdcat"
 repository = "https://github.com/swsnr/mdcat"
 version = "2.7.1"

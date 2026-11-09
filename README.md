@@ -1,4 +1,4 @@
-# mbat
+# mdbat
 
 `cat` with superpowers: [mdcat] and [bat] fused into a single tool.
 
@@ -6,9 +6,9 @@
 [bat]: https://github.com/sharkdp/bat
 
 ```
-$ mbat README.md        # rendered like mdcat does
-$ mbat src/main.rs      # highlighted like bat does
-$ mbat notes.md todo.py # mixed inputs, one pager
+$ mdbat README.md        # rendered like mdcat does
+$ mdbat src/main.rs      # highlighted like bat does
+$ mdbat notes.md todo.py # mixed inputs, one pager
 ```
 
 Markdown files (`.md`, `.markdown`, `.mdown`, `.mkdn`, `.mkd`, `.mdx`) are
@@ -37,7 +37,7 @@ empty number slot:
 Use `--plain` for undecorated output, `-n` to force line numbers, `-c` to
 drop all colours.
 
-See [crates/mbat/README.md](crates/mbat/README.md) for the full option list,
+See [crates/mdbat/README.md](crates/mdbat/README.md) for the full option list,
 engine selection rules, and examples.
 
 ## Layout
@@ -47,15 +47,15 @@ mdcat checkout):
 
 | Crate | Purpose |
 |-------|---------|
-| [`crates/mbat`](crates/mbat) | the `mbat` tool itself |
+| [`crates/mdbat`](crates/mdbat) | the `mdbat` tool itself |
 | [`crates/mdcat`](crates/mdcat) | vendored mdcat library subset (output/pager, resources), plus local patches |
 | [`crates/pulldown-cmark-mdcat`](crates/pulldown-cmark-mdcat) | vendored terminal renderer, plus local patches |
 
 Local patches carried on top of the vendored upstream sources:
 
-- `Settings::mark_wrapped_continuations` lets mbat tell mdcat-wrapped
+- `Settings::mark_wrapped_continuations` lets mdbat tell mdcat-wrapped
   continuation lines apart, so they get bat's empty-number grid slot.
-- `Output` honours `$MBAT_PAGER` before `$MDCAT_PAGER`/`$PAGER`.
+- `Output` honours `$MDBAT_PAGER` before `$MDCAT_PAGER`/`$PAGER`.
 - Fix an upstream build failure on current Rust toolchains (`Osc8Links`
   dead code) and current clippy lints.
 
@@ -67,12 +67,12 @@ markdown engine for remote images).
 Install with:
 
 ```console
-$ cargo install --path crates/mbat
+$ cargo install --path crates/mdbat
 ```
 
 ## Pager
 
-The pager is taken from `$MBAT_PAGER`, `$MDCAT_PAGER` or `$PAGER`, and
+The pager is taken from `$MDBAT_PAGER`, `$MDCAT_PAGER` or `$PAGER`, and
 defaults to `less -r`.  One pager wraps the output of all inputs, so mixed
 invocations page as a single document.
 
@@ -80,5 +80,5 @@ invocations page as a single document.
 
 Copyright Sebastian Wiesner <sebastian@swsnr.de> (mdcat, vendored) and David
 Peter and contributors (bat, used as a library under MIT OR Apache-2.0); see
-[LICENSE](LICENSE).  The mbat code itself is subject to the Mozilla Public
+[LICENSE](LICENSE).  The mdbat code itself is subject to the Mozilla Public
 License, v. 2.0, like the crates it grew out of.
