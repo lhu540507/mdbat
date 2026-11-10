@@ -56,8 +56,8 @@ fn pager_from_env() -> Result<Vec<String>> {
             }
         }
     }
-    event!(Level::DEBUG, "Falling back to default pager less -r");
-    Ok(vec!["less".into(), "-r".into()])
+    event!(Level::DEBUG, "Falling back to default pager less -R -F");
+    Ok(vec!["less".into(), "-R".into(), "-F".into()])
 }
 
 impl Output {
@@ -76,9 +76,9 @@ impl Output {
     /// If `try_paginate` is `true` try to output to a pager.  If stdout is not a TTY, that is, if
     /// there's no terminal to paginate on, print to stdout nonetheless.
     ///
-    /// Take the pager command from `$MDCAT_PAGER` or `$PAGER`, and default to `less -R` if both are
-    /// unset.  If any of the variables is empty use stdout (assuming that the user
-    /// wanted to disabled paging explicitly).
+    /// Take the pager command from `$MDBAT_PAGER`, `$MDCAT_PAGER` or `$PAGER`, and default to
+    /// `less -R -F` if both are unset.  If any of the variables is empty use stdout (assuming that
+    /// the user wanted to disabled paging explicitly).
     pub fn new(try_paginate: bool) -> Result<Output> {
         if try_paginate {
             match pager_from_env()?.split_first() {

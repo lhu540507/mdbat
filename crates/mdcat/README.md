@@ -16,3 +16,6 @@ top of upstream 2.7.1:
 Upstream is unmaintained; the maintained fork lives at
 <https://github.com/BIRSAx2/mdcat>.  Licence: MPL-2.0 (see the repository root
 `LICENSE`), some files Apache-2.0.
+- Default pager is `less -R -F` (ANSI-safe, exit when content fits one
+  screen); upstream passes `-r`, which breaks `less`'s display tracking on
+  coloured output — scrolling then appears to do nothing.
