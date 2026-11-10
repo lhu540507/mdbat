@@ -248,6 +248,99 @@ fn write_gutter(
     }
 }
 
+/// Split `line` into chunks whose visible width never exceeds `limit`,
+/// breaking at character boundaries like bat's character wrapping.
+///
+/// ANSI escape sequences count as zero width and are never split; the SGR
+/// (colour) state active at a break is re-applied on the continuation chunk,
+/// and every chunk but the last is closed with a reset so styles cannot
+/// bleed across the frame's gutter.
+fn hard_wrap_line(line: &str, limit: usize) -> Vec<String> {
+    use unicode_width::UnicodeWidthChar as _;
+
+    if limit == 0 {
+        return vec![line.to_owned()];
+    }
+
+    let mut chunks: Vec<String> = Vec::new();
+    let mut current = String::with_capacity(line.len());
+    let mut width = 0usize;
+    // The SGR sequences currently in effect, re-applied after a break.
+    let mut active_sgr = String::new();
+
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\u{1b}' {
+            let char_width = c.width().unwrap_or(0);
+            if width + char_width > limit {
+                // Close the chunk with a reset so the style cannot bleed
+                // into the gutter, and re-apply the active style on the
+                // continuation chunk.
+                if current.contains('\u{1b}') {
+                    current.push_str("\x1b[0m");
+                }
+                chunks.push(std::mem::take(&mut current));
+                current.push_str(&active_sgr);
+                width = 0;
+            }
+            current.push(c);
+            width += char_width;
+            continue;
+        }
+
+        // Consume one escape sequence, verbatim.
+        let mut sequence = String::from("\u{1b}");
+        match chars.peek() {
+            Some('[') => {
+                chars.next();
+                sequence.push('[');
+                // CSI: parameters and intermediates, then a final byte.
+                for c in chars.by_ref() {
+                    sequence.push(c);
+                    if ('\u{40}'..='\u{7e}').contains(&c) {
+                        break;
+                    }
+                }
+            }
+            Some(']') => {
+                chars.next();
+                sequence.push(']');
+                // OSC: terminated by BEL or ST (ESC \).
+                while let Some(&next) = chars.peek() {
+                    sequence.push(next);
+                    chars.next();
+                    if next == '\u{7}' {
+                        break;
+                    }
+                    if next == '\u{1b}' && chars.peek() == Some(&'\\') {
+                        sequence.push('\\');
+                        chars.next();
+                        break;
+                    }
+                }
+            }
+            Some(_) => {
+                // Two-character escape sequence; keep it verbatim.
+                sequence.push(chars.next().expect("peeked"));
+            }
+            None => {}
+        }
+
+        // Track SGR state so continuation chunks re-apply the colours.
+        if sequence.starts_with("\u{1b}[") && sequence.ends_with('m') {
+            let params = &sequence[2..sequence.len() - 1];
+            if params.is_empty() || params == "0" {
+                active_sgr.clear();
+            } else {
+                active_sgr.push_str(&sequence);
+            }
+        }
+        current.push_str(&sequence);
+    }
+    chunks.push(current);
+    chunks
+}
+
 /// Write rendered markdown, decorated bat-style, to `out`.
 ///
 /// With the grid on this mirrors bat's frame for each file:
@@ -350,6 +443,27 @@ pub fn write_decorated_markdown(
         return Ok(());
     }
 
+    // The frame must hold: mdcat cannot wrap highlighted code (it would
+    // break the syntax state), so any line wider than the content area gets
+    // character-wrapped here, like bat's character wrapping does.
+    let content_width = decorations
+        .term_width
+        .saturating_sub(markdown_gutter_width(decorations.line_numbers, grid).unwrap_or(0));
+    let lines: Vec<(String, bool)> = lines
+        .into_iter()
+        .flat_map(|(line, is_continuation)| {
+            let chunks = if content_width > 0 {
+                hard_wrap_line(line, content_width)
+            } else {
+                vec![line.to_owned()]
+            };
+            chunks
+                .into_iter()
+                .enumerate()
+                .map(move |(index, chunk)| (chunk, is_continuation || index > 0))
+        })
+        .collect();
+
     let mut numbered = String::with_capacity(text.len() + (GRID_BAR_COLUMN + 4) * lines.len());
     let mut line_no = 0usize;
     for (line, is_continuation) in lines {
@@ -361,7 +475,12 @@ pub fn write_decorated_markdown(
             is_continuation,
             grid,
         );
-        numbered.push_str(line);
+        numbered.push_str(&line);
+        // A line that carries ANSI styles must not bleed them into the next
+        // line's gutter: close the style before the newline.
+        if line.contains('\u{1b}') {
+            numbered.push_str("\x1b[0m");
+        }
         numbered.push('\n');
     }
     out.write_all(numbered.as_bytes())?;
@@ -623,5 +742,49 @@ mod tests {
         super::write_decorated_markdown(b"x\n\x16y\n".to_vec(), &decorations, &mut out).unwrap();
         // Markers must never leak into the output.
         assert_eq!(String::from_utf8(out).unwrap(), "x\ny\n");
+    }
+
+    #[test]
+    fn hard_wrap_breaks_plain_lines() {
+        assert_eq!(
+            super::hard_wrap_line("abcdef", 3),
+            vec!["abc".to_owned(), "def".to_owned()]
+        );
+        // Nothing to do.
+        assert_eq!(super::hard_wrap_line("ab", 3), vec!["ab".to_owned()]);
+    }
+
+    #[test]
+    fn hard_wrap_counts_wide_characters() {
+        // CJK characters are two cells wide, so "你好" does not fit into 3.
+        assert_eq!(
+            super::hard_wrap_line("你好", 3),
+            vec!["你".to_owned(), "好".to_owned()]
+        );
+    }
+
+    #[test]
+    fn hard_wrap_never_splits_escapes_and_reapplies_styles() {
+        use unicode_width::UnicodeWidthStr as _;
+        let chunks = super::hard_wrap_line("\u{1b}[31mredred\u{1b}[0m", 4);
+        assert_eq!(chunks.len(), 2, "got: {chunks:?}");
+        for chunk in &chunks {
+            // Escape sequences count as zero width.
+            let width: usize = chunk
+                .split('\u{1b}')
+                .map(|part| {
+                    if part.starts_with('[') {
+                        0
+                    } else {
+                        part.width()
+                    }
+                })
+                .sum();
+            assert!(width <= 4, "chunk {chunk:?} is {width} cells wide");
+        }
+        // The style is re-applied on the continuation chunk.
+        assert!(chunks[1].starts_with("\u{1b}[31m"), "got: {chunks:?}");
+        // Every chunk but the last closes with a reset.
+        assert!(chunks[0].ends_with("\x1b[0m"), "got: {chunks:?}");
     }
 }

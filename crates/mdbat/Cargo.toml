@@ -26,6 +26,7 @@ mdcat = { path = "../mdcat" }
 pulldown-cmark = { workspace = true }
 pulldown-cmark-mdcat = { workspace = true, default-features = true }
 syntect = { workspace = true, features = ["default-syntaxes"] }
+unicode-width = "0.2"
 tracing = { workspace = true }
 tracing-subscriber = { version = "0.3.18", default-features = false, features = ["env-filter", "std", "fmt", "ansi"] }
 # Only needed to explicitly init curl for remote markdown resources.
