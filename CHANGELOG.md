@@ -35,10 +35,12 @@ This project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html
 - `--detect-terminal` reports the terminal that detection finds, instead of
   the pager's ANSI fallback when stdout is a terminal.
 - Image rendering is parked for now: the `-P`/`--no-pager` option that
-  bypassed the pager is gone (mdbat always pages in a terminal), so images
-  never render; an image shows up as its path as a clickable link instead.
-  The rendering code itself stays in place for the feature's return, and
-  `sample/showcase.md` no longer claims images.
+  bypassed the pager is gone (mdbat always pages in a terminal), and
+  rendering no longer detects kitty and friends for output, so images
+  never render, in a pager or a pipe; an image shows up as its path as a
+  clickable link instead.  The rendering code itself stays in place for
+  the feature's return, and `sample/showcase.md` and
+  `sample/common-mark.md` no longer claim images.
 
 ### Fixed
 

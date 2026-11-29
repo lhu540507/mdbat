@@ -78,8 +78,9 @@ invocations page as a single document.
 A pager cannot pass terminal-specific protocols through, and mdbat always
 pages in a terminal, so **mdbat does not render images**: an image shows up
 as its path in a clickable link, so you still see where the image points.
-The image rendering code is parked for now; the `-P`/`--no-pager` option
-that used to bypass the pager is gone until the feature returns.
+Piped output is plain ANSI as well.  The image rendering code is parked for
+now; the `-P`/`--no-pager` option that used to bypass the pager is gone
+until the feature returns.
 
 ## Licence
 

@@ -93,7 +93,11 @@ fn main() {
         // A pager won't support any terminal-specific features
         TerminalProgram::Ansi
     } else {
-        TerminalProgram::detect()
+        // 圖片渲染暫時停用（見 CHANGELOG.md）：這行偵測留著，等圖片功能
+        // 回來時取消註解即可；現在一律退回 plain ANSI，讓所有路徑（pager、
+        // pipe）都不再輸出圖片協定，超連結不受影響。
+        // TerminalProgram::detect()
+        TerminalProgram::Ansi
     };
 
     // Enable ANSI color processing on Windows

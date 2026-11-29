@@ -30,20 +30,6 @@ sea [takimata sanctus](./showcase.md) est Lorem ipsum dolor sit amet.
 
 [1]: http://www.example.com/reference
 
-## Images
-
-Pixel images as blocks:
-
-![The Rust logo](./rust-logo-128x128.png)
-
-SVG images as blocks:
-
-![The Rust logo](./rust-logo.svg)
-
-Pixel images from remote locations:
-
-![The Rust logo](https://www.rust-lang.org/logos/rust-logo-128x128.png)
-
 ## Lists
 
 Unordered lists:
