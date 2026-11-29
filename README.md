@@ -42,6 +42,14 @@ drop all colours.
 See [crates/mdbat/README.md](crates/mdbat/README.md) for the full option list,
 engine selection rules, and examples.
 
+## Showcase
+
+`mdbat sample/showcase.md` in a terminal: the mdcat engine renders the
+markdown, the bat grid frames it — `File:` header, line numbers, and the `│`
+gutter; the `Rust` link is an OSC 8 hyperlink:
+
+![Terminal showing mdbat rendering sample/showcase.md in bat's grid frame](showcase.png)
+
 ## Layout
 
 This repository is a standalone Cargo workspace (no dependency on an external
