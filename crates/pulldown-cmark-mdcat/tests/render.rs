@@ -115,3 +115,64 @@ fn test_render() {
         drop(_guard);
     });
 }
+
+#[test]
+fn test_image_renders_as_link_with_path_as_text() {
+    // Without image support the image degrades to a link; the link text is
+    // the image path, not the alt text.
+    let markdown = "See ![the logo](https://example.com/logo.png) here.\n";
+    let parser = Parser::new_ext(markdown, Options::empty());
+    let cwd = std::env::current_dir().unwrap();
+    let env = Environment::for_local_directory(&cwd).unwrap();
+    let mut sink = Vec::new();
+    let settings = Settings {
+        terminal_capabilities: TerminalProgram::Ansi.capabilities(),
+        terminal_size: TerminalSize::default(),
+        theme: Theme::default(),
+        mark_wrapped_continuations: false,
+        syntax_set: syntax_set(),
+    };
+    pulldown_cmark_mdcat::push_tty(&settings, &env, &resource_handler(), &mut sink, parser)
+        .unwrap();
+    let rendered = String::from_utf8(sink).unwrap();
+    assert!(
+        !rendered.contains("the logo"),
+        "alt text must be suppressed, got: {rendered:?}"
+    );
+    assert_eq!(
+        rendered,
+        "See\u{1b}]8;;https://example.com/logo.png\u{1b}\\\u{1b}[35m https://example.com/logo.png\u{1b}[0m\u{1b}]8;;\u{1b}\\ here.\n",
+        "the image path is the link text"
+    );
+}
+
+#[test]
+fn test_image_renders_as_link_without_trailing_alt_content() {
+    // Alt text of a nested image produces no output at all; only the outer
+    // path appears, and the link stays a single link.
+    let markdown =
+        "![outer ![inner](https://example.com/inner.png)](https://example.com/outer.png)\n";
+    let parser = Parser::new_ext(markdown, Options::empty());
+    let cwd = std::env::current_dir().unwrap();
+    let env = Environment::for_local_directory(&cwd).unwrap();
+    let mut sink = Vec::new();
+    let settings = Settings {
+        terminal_capabilities: TerminalProgram::Ansi.capabilities(),
+        terminal_size: TerminalSize::default(),
+        theme: Theme::default(),
+        mark_wrapped_continuations: false,
+        syntax_set: syntax_set(),
+    };
+    pulldown_cmark_mdcat::push_tty(&settings, &env, &resource_handler(), &mut sink, parser)
+        .unwrap();
+    let rendered = String::from_utf8(sink).unwrap();
+    assert!(
+        !rendered.contains("inner"),
+        "nested image alt text must be suppressed, got: {rendered:?}"
+    );
+    assert_eq!(
+        rendered,
+        "\u{1b}]8;;https://example.com/outer.png\u{1b}\\\u{1b}[35mhttps://example.com/outer.png\u{1b}[0m\u{1b}]8;;\u{1b}\\\n",
+        "only the outer image path is the link text"
+    );
+}

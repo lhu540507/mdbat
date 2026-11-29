@@ -77,7 +77,7 @@ impl Output {
     /// there's no terminal to paginate on, print to stdout nonetheless.
     ///
     /// Take the pager command from `$MDBAT_PAGER`, `$MDCAT_PAGER` or `$PAGER`, and default to
-    /// `less -R -F` if both are unset.  If any of the variables is empty use stdout (assuming that
+    /// `less -R -F` if all three are unset.  If any of the variables is empty use stdout (assuming that
     /// the user wanted to disabled paging explicitly).
     pub fn new(try_paginate: bool) -> Result<Output> {
         if try_paginate {

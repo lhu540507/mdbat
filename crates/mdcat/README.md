@@ -4,7 +4,7 @@ This is a vendored, trimmed copy of [mdcat](https://github.com/swsnr/mdcat)
 2.7.1 by Sebastian Wiesner and contributors (MPL-2.0, parts Apache-2.0),
 carrying the library parts that [mdbat](../mdbat) builds on:
 
-- `mdcat::output::Output` — stdout/pager handling (`$MDBAT_PAGER`, `$PAGER`, `less -r`)
+- `mdcat::output::Output` — stdout/pager handling (`$MDBAT_PAGER`, `$MDCAT_PAGER`, `$PAGER`, `less -R -F`)
 - `mdcat::args::ResourceAccess` — local vs remote resource access flag type
 - `mdcat::create_resource_handler` / `read_input` — resource plumbing
 

@@ -5,15 +5,19 @@ readme = "README.md"
 version = "0.1.0"
 keywords = ["markdown", "less", "cat", "bat", "syntax-highlighting"]
 categories.workspace = true
-homepage.workspace = true
-repository.workspace = true
+# This crate is mdbat's own, not vendored: point the metadata at this
+# repository and its maintainer, not at the upstream mdcat project.
+homepage = "https://github.com/BIRSAx2/mdcat"
+repository = "https://github.com/BIRSAx2/mdcat"
 license.workspace = true
-authors.workspace = true
+authors = ["glc"]
 edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
 anyhow = { version = "1.0.89", default-features = false, features = ["std"] }
+# Decoding kitty graphics payloads to read an inline image's size.
+base64 = { version = "0.22.1", default-features = false, features = ["std"] }
 # The bat half: use bat as a library to pretty-print everything that is not
 # markdown.  No git integration and no application features to keep the
 # dependency tree lean; use the same regex backend as mdcat (fancy-regex) so

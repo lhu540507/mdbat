@@ -17,9 +17,7 @@ fn main() {
 
 ## Specials
 
-`mdcat` prints images and hyperlinks:
-
-![Rust](./rust-logo-128x128.png)
+`mdcat` prints hyperlinks:
 
 Source: [Rust](https://www.rust-lang.org/)
 

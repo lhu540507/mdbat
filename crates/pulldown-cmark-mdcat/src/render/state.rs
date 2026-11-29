@@ -199,6 +199,13 @@ pub enum StackedState {
     /// We move to this state when we can render an image directly to the terminal, in order to
     /// suppress intermediate events, namely the image title.
     RenderedImage,
+    /// An image rendered as a link because the terminal cannot show images.
+    ///
+    /// We move to this state when the image degrades to a link, and use the
+    /// image path as the text of the link.  The state suppresses all
+    /// intermediate events, namely the alt text of the image, because the path
+    /// already stands in for the image.
+    ImageAsLink,
     /// A table block.
     TableBlock,
     /// Some inline markup.

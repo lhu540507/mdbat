@@ -19,14 +19,14 @@ fn after_help() -> &'static str {
     "mdbat is mdcat and bat fused into a single tool:
 
   * Markdown files (.md and friends) are rendered like mdcat(1) does,
-    with inline links, images and terminal integration.
+    with inline links and terminal integration.
   * Everything else is shown like bat(1) does, with syntax highlighting.
 
 Engine selection: --markdown wins over --no-markdown and --language, which
 win over file extensions.  Standard input defaults to the markdown engine.
 
 See 'man 1 mdcat' and 'man 1 bat' for the two halves of mdbat.
-Report issues to <https://github.com/swsnr/mdcat>."
+Report issues to <https://github.com/BIRSAx2/mdcat>."
 }
 
 fn long_version() -> &'static str {
@@ -46,8 +46,6 @@ You can obtain one at http://mozilla.org/MPL/2.0/."
 pub enum Paging {
     /// Always page, even when stdout is not a terminal.
     Always,
-    /// Never page.
-    Never,
     /// Page only when stdout is a terminal.
     Auto,
 }
@@ -78,7 +76,7 @@ pub struct Args {
     #[arg(short = 'l', long, value_name = "LANG")]
     pub language: Option<String>,
 
-    // Decorations (both engines)
+    // Decorations (-n and --plain affect both engines; themes are bat-only)
     /// Show line numbers, even without other decorations.
     #[arg(short = 'n', long)]
     pub line_numbers: bool,
@@ -104,11 +102,10 @@ pub struct Args {
     /// Paginate output with a pager like less (default: only if stdout is a
     /// terminal).  Matches bat's `--paging=always`: when stdout is not a
     /// terminal, the pager degrades to plain output.
-    #[arg(short = 'p', long, overrides_with = "no_pager")]
+    // 暫時停用：圖片渲染還沒有準備好，等它回來時再把 -P/--no-pager 加回來
+    // （見 CHANGELOG.md 的 Unreleased 段落）。
+    #[arg(short = 'p', long)]
     pub paginate: bool,
-    /// Do not paginate output.  Overrides an earlier --paginate.
-    #[arg(short = 'P', long)]
-    pub no_pager: bool,
     /// Disable all colours and other styles.
     #[arg(short = 'c', long, aliases = ["nocolour", "no-color", "nocolor"])]
     pub no_colour: bool,
@@ -128,11 +125,11 @@ pub struct Args {
 
 impl Args {
     /// How to page output for these arguments.
+    // No `Paging::Never` any more: image rendering is parked (see CHANGELOG),
+    // so mdbat always pages in a terminal and no flag bypasses the pager.
     pub fn paging(&self) -> Paging {
         if self.paginate {
             Paging::Always
-        } else if self.no_pager {
-            Paging::Never
         } else {
             Paging::Auto
         }
@@ -175,13 +172,13 @@ mod tests {
         assert_eq!(args.paging(), Paging::Auto);
         let args = Args::parse_from(["mdbat", "-p", "foo.md"]);
         assert_eq!(args.paging(), Paging::Always);
-        let args = Args::parse_from(["mdbat", "-P", "foo.md"]);
-        assert_eq!(args.paging(), Paging::Never);
-        // Last flag wins, like in mdcat
-        let args = Args::parse_from(["mdbat", "-p", "-P", "foo.md"]);
-        assert_eq!(args.paging(), Paging::Never);
-        let args = Args::parse_from(["mdbat", "-P", "-p", "foo.md"]);
-        assert_eq!(args.paging(), Paging::Always);
+    }
+
+    #[test]
+    fn no_pager_flag_is_rejected() {
+        // 圖片渲染暫時停用，-P/--no-pager 已從 CLI 拔掉（見 CHANGELOG.md）。
+        assert!(Args::try_parse_from(["mdbat", "-P", "foo.md"]).is_err());
+        assert!(Args::try_parse_from(["mdbat", "--no-pager", "foo.md"]).is_err());
     }
 
     #[test]

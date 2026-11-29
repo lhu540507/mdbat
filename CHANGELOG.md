@@ -15,7 +15,7 @@ This project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html
   `PrettyPrinter`.  mdbat shares one pager across all inputs, supports bat's
   themes (`--theme`, `--list-themes`), line numbers (`-n`), plain output
   (`--plain`), language overrides (`-l`), and mdcat's usual output options
-  (`-p`/`-P`, `-c`, `--columns`, `--local-only`, `--fail`, `--completions`).
+  (`-p`, `-c`, `--columns`, `--local-only`, `--fail`, `--completions`).
   In a terminal both engines get bat's exact grid frame (file header, fixed
   line-number panel, `│` gutter border, `┬`/`┼`/`┴` rules); wrapped lines
   keep the frame with an empty number slot, and the markdown engine wraps at
@@ -24,3 +24,27 @@ This project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html
 - Standalone workspace with vendored `mdcat` and `pulldown-cmark-mdcat`
   crates, carrying the local patches mdbat needs.
 - `$MDBAT_PAGER` is honoured for the pager, before `$MDCAT_PAGER`/`$PAGER`.
+
+### Changed
+
+- The whole repository is MPL-2.0 (and Apache-2.0 where noted) now: the
+  stray MIT licence file for `crates/mdbat` is gone, and the crate metadata
+  points at this repository instead of upstream mdcat.
+- The line-number panel widens when a rendered document has more than
+  9,999 lines, so the grid border stays aligned with the numbers.
+- `--detect-terminal` reports the terminal that detection finds, instead of
+  the pager's ANSI fallback when stdout is a terminal.
+- Image rendering is parked for now: the `-P`/`--no-pager` option that
+  bypassed the pager is gone (mdbat always pages in a terminal), so images
+  never render; an image shows up as its path as a clickable link instead.
+  The rendering code itself stays in place for the feature's return, and
+  `sample/showcase.md` no longer claims images.
+
+### Fixed
+
+- Wrapped OSC 8 links re-open on the continuation chunk, so the tail of a
+  link stays clickable.
+- An image shows its path as the text of the link it degrades to, instead
+  of its alt text, so you can still see where the image points.  The alt
+  text is suppressed; images nested in the alt text produce no output at
+  all.

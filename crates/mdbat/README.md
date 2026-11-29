@@ -13,8 +13,7 @@ $ mdbat notes.md todo.py # mixed inputs, one pager
 
 Markdown files (`.md`, `.markdown`, `.mdown`, `.mkdn`, `.mkd`, `.mdx`) are
 rendered with the **mdcat engine**: nice CommonMark rendering for terminals,
-inline links, inline images in supported terminals, and code block
-highlighting via syntect.  Everything else is shown with the **bat engine**
+inline links, and code block highlighting via syntect.  Everything else is shown with the **bat engine**
 (bat as a library): syntax highlighting, line numbers, a file name header, and
 a grid, just like `bat` would show it.
 
@@ -61,6 +60,10 @@ Decorations (both engines):
 
 * `-n, --line-numbers` — show line numbers for rendered Markdown or source code
 * `--plain` — no file name header, grid, or line numbers
+
+Highlighting themes (bat engine only; the mdcat engine always uses its default
+theme):
+
 * `-t, --theme THEME` — highlighting theme (see `mdbat --list-themes`)
 * `--list-themes` — list available themes and exit
 
@@ -71,9 +74,9 @@ mdcat engine:
 
 Output:
 
-* `-p, --paginate` — always page; `-P, --no-pager` — never page
-  (default: page only if stdout is a terminal; like bat's `--paging=always`,
-  a pager writing to a pipe degrades to plain output)
+* `-p, --paginate` — always page (default: page only if stdout is a
+  terminal; like bat's `--paging=always`, a pager writing to a pipe degrades
+  to plain output)
 * `-c, --no-colour` — disable all colours and styles
 * `--columns N` — maximum number of columns
 * `--detect-terminal` — print the detected terminal and exit
@@ -81,7 +84,7 @@ Output:
 * `--completions SHELL` — print shell completions
 
 The pager is taken from `$MDBAT_PAGER`, `$MDCAT_PAGER` or `$PAGER`, and
-defaults to `less -r`.  One pager wraps the output of all inputs, so mixed
+defaults to `less -R -F`.  One pager wraps the output of all inputs, so mixed
 invocations page as a single document.
 
 Markdown input is read as bytes with invalid UTF-8 shown as replacement
@@ -112,6 +115,6 @@ From the repository root: `cargo build -p mdbat`.  Building requires `libcurl`.
 
 ## Licence
 
-Like the rest of this repository: MPL-2.0 (and Apache-2.0 where noted).
-mdcat by Sebastian Wiesner and contributors; bat by David Peter and
-contributors are used as libraries under their respective licences.
+Like the rest of this repository: MPL-2.0 (and Apache-2.0 where noted), see
+[LICENSE](LICENSE).  mdcat by Sebastian Wiesner and contributors; bat by David
+Peter and contributors are used as libraries under their respective licences.

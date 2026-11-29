@@ -779,37 +779,53 @@ pub fn write_event<'a, W: Write>(
         ) => {
             let InlineAttrs { style, indent } = attrs;
             let resolved_link = environment.resolve_reference(&dest_url);
-            let image_state = match (settings.terminal_capabilities.image, resolved_link) {
-                (Some(capability), Some(ref url)) => capability
-                    .image_protocol()
-                    .write_inline_image(writer, &resource_handler, url, settings.terminal_size)
-                    .map_err(|error| {
-                        event!(Level::ERROR, ?error, %url, "failed to render image with capability {:?}: {:#}", capability, error);
-                        error
-                    })
-                    .map(|_| RenderedImage)
-                    .ok(),
+            let (image_state, data) = match (settings.terminal_capabilities.image, resolved_link) {
+                (Some(capability), Some(ref url)) => (
+                    capability
+                        .image_protocol()
+                        .write_inline_image(writer, &resource_handler, url, settings.terminal_size)
+                        .map_err(|error| {
+                            event!(Level::ERROR, ?error, %url, "failed to render image with capability {:?}: {:#}", capability, error);
+                            error
+                        })
+                        .map(|_| RenderedImage)
+                        .ok(),
+                    data,
+                ),
                 (None, Some(url)) =>
                     if let InlineLink = state {
                         event!(Level::WARN, url = %url, "Terminal does not support images, want to render image as link but cannot: Already inside a link");
-                        None
+                        (None, data)
                     } else {
                         event!(Level::INFO, url = %url, "Terminal does not support images, rendering image as link");
                         match settings.terminal_capabilities.style {
                             Some(StyleCapability::Ansi) => {
                                 set_link_url(writer, url, &environment.hostname)?;
-                                Some(Inline(
-                                    InlineLink,
-                                    InlineAttrs {
-                                        indent,
-                                        style: settings.theme.image_link_style.on_top_of(&style),
+                                // The path of the image stands in for the image
+                                // itself: write it as the text of the link, and
+                                // suppress the alt text below.
+                                let current_line = write_styled_and_wrapped(
+                                    writer,
+                                    &settings.terminal_capabilities,
+                                    &settings.theme.image_link_style.on_top_of(&style),
+                                    settings.terminal_size.columns,
+                                    indent,
+                                    data.current_line,
+                                    dest_url.as_ref(),
+                                    settings.mark_wrapped_continuations,
+                                )?;
+                                (
+                                    Some(ImageAsLink),
+                                    StateData {
+                                        current_line,
+                                        ..data
                                     },
-                                ))
+                                )
                             },
-                            None => None,
+                            None => (None, data),
                         }
                     },
-                (_, None) => None,
+                (_, None) => (None, data),
             };
 
             let (image_state, data) = match image_state {
@@ -853,6 +869,26 @@ pub fn write_event<'a, W: Write>(
         // See also https://docs.rs/pulldown-cmark/0.9.6/src/pulldown_cmark/html.rs.html#280-290 for
         // how the upstream handles images.
         (Stacked(stack, RenderedImage), _) => Stacked(stack, RenderedImage).and_data(data).ok(),
+        // An image which we rendered as a link: the path of the image is the
+        // text of the link, so the alt text of the image gets suppressed, and
+        // images nested in the alt text produce no output at all.  Nested
+        // images stack on the same state, and their end events pop back into
+        // another image-as-link state; only the outermost end closes the link.
+        (Stacked(stack, ImageAsLink), Start(Image { .. })) => stack
+            .push(ImageAsLink)
+            .current(ImageAsLink)
+            .and_data(data)
+            .ok(),
+        (Stacked(stack, ImageAsLink), End(TagEnd::Image)) => {
+            let state = stack.pop();
+            if let State::Stacked(_, ImageAsLink) = state {
+                state.and_data(data).ok()
+            } else {
+                clear_link(writer)?;
+                state.and_data(data).ok()
+            }
+        }
+        (Stacked(stack, ImageAsLink), _) => Stacked(stack, ImageAsLink).and_data(data).ok(),
         (Stacked(stack, Inline(InlineText, attrs)), End(TagEnd::Image)) => {
             let (data, link) = data.pop_pending_link();
             let (data, index) =

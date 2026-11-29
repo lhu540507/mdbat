@@ -66,10 +66,24 @@ fn main() {
         std::process::exit(0);
     }
 
+    if args.detect_and_exit {
+        // Pure diagnostics: report the terminal that detection finds, not
+        // the pager's ANSI fallback that rendering falls back to on a
+        // terminal.
+        let detected = if args.no_colour {
+            TerminalProgram::Dumb
+        } else if args.ansi_only {
+            TerminalProgram::Ansi
+        } else {
+            TerminalProgram::detect()
+        };
+        println!("Terminal: {detected}");
+        std::process::exit(0);
+    }
+
     let stdout_is_tty = std::io::stdout().is_terminal();
     let paging = match args.paging() {
         Paging::Always => true,
-        Paging::Never => false,
         Paging::Auto => stdout_is_tty,
     };
 
@@ -81,11 +95,6 @@ fn main() {
     } else {
         TerminalProgram::detect()
     };
-
-    if args.detect_and_exit {
-        println!("Terminal: {terminal}");
-        std::process::exit(0);
-    }
 
     // Enable ANSI color processing on Windows
     #[cfg(windows)]
@@ -193,6 +202,7 @@ fn main() {
                                     grid: md_grid,
                                     colored: bat_options.colored,
                                     term_width: usize::from(terminal_size.columns),
+                                    cell: terminal_size.cell.map(|cell| (cell.x, cell.y)),
                                 };
                                 render::write_decorated_markdown(
                                     rendered,

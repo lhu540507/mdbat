@@ -58,10 +58,10 @@ pub fn engine_for(filename: &str, force_markdown: bool, force_bat: bool) -> Engi
     }
 }
 
-/// Adapter from [`fmt::Write`] to [`io::Write`].
+/// Adapter from [`fmt::Write`] to [`std::io::Write`].
 ///
 /// bat's [`bat::PrettyPrinter::print_with_writer`] requires a [`fmt::Write`],
-/// while mdcat's [`mdcat::output::Output`] hands out an [`io::Write`].  The
+/// while mdcat's [`mdcat::output::Output`] hands out an [`std::io::Write`].  The
 /// underlying I/O error is stored in `error`, so callers can tell a broken
 /// pipe from a genuine formatting failure.
 pub(crate) struct IoWriter<'a> {
@@ -169,18 +169,43 @@ pub struct MarkdownDecorations<'a> {
     pub colored: bool,
     /// Width for the grid rules.
     pub term_width: usize,
+    /// The pixel size of one terminal cell, `(width, height)`, when the
+    /// terminal reports it.  Inline images span as many terminal rows as
+    /// their pixel height needs in cells of this size, so mdbat reserves
+    /// those rows; `None` when unknown (a pipe, for instance).
+    pub cell: Option<(u32, u32)>,
 }
 
 /// Width of the line-number panel, matching bat's fixed gutter.
+/// Panels widen when the rendered line count needs more digits.
 const LINE_NUMBER_PANEL_WIDTH: usize = 4;
 
-/// 1-based column where bat's grid border sits: the number panel plus the
-/// space after it (bat's panel width counts each decoration plus its
-/// trailing space, so the border lands one column further right).
-const GRID_BAR_COLUMN: usize = LINE_NUMBER_PANEL_WIDTH + 2;
+/// 1-based column where bat's grid border sits for a given panel width:
+/// the number panel plus the space after it (bat's panel width counts
+/// each decoration plus its trailing space, so the border lands one
+/// column further right).
+fn grid_bar_column(panel_width: usize) -> usize {
+    panel_width + 2
+}
+
+/// How many columns the number gutter takes in a rendered line: the panel
+/// digits plus the space after them, and the grid border plus its space
+/// when the grid is on.
+fn number_gutter_width(panel_width: usize, grid: bool) -> usize {
+    if grid {
+        panel_width + 3
+    } else {
+        panel_width + 1
+    }
+}
 
 /// How many columns the markdown gutter adds in front of every rendered
 /// line: the number panel, plus the spaces and `│` of the grid when on.
+///
+/// This is the minimum estimate for callers that must size a render
+/// before the line count is known; [`write_decorated_markdown`] widens
+/// the panel for documents with more than 9,999 rendered lines, which
+/// only ever makes the real gutter wider.
 ///
 /// `None` means no gutter (no line numbers), so the render can use the
 /// full terminal width.
@@ -188,11 +213,7 @@ pub fn markdown_gutter_width(line_numbers: bool, grid: bool) -> Option<usize> {
     if !line_numbers {
         return None;
     }
-    Some(if grid {
-        LINE_NUMBER_PANEL_WIDTH + 3
-    } else {
-        LINE_NUMBER_PANEL_WIDTH + 1
-    })
+    Some(number_gutter_width(LINE_NUMBER_PANEL_WIDTH, grid))
 }
 
 /// Write a horizontal grid rule with a junction character, bat-style.
@@ -202,13 +223,14 @@ fn write_grid_rule(
     reset: &str,
     junction: char,
     term_width: usize,
+    bar_column: usize,
 ) -> std::io::Result<()> {
     let width = term_width.max(1);
     let mut line = String::with_capacity(width);
-    if width >= GRID_BAR_COLUMN {
-        line.push_str(&"─".repeat(GRID_BAR_COLUMN - 1));
+    if width >= bar_column {
+        line.push_str(&"─".repeat(bar_column - 1));
         line.push(junction);
-        line.push_str(&"─".repeat(width - GRID_BAR_COLUMN));
+        line.push_str(&"─".repeat(width - bar_column));
     } else {
         line.push_str(&"─".repeat(width));
     }
@@ -216,6 +238,210 @@ fn write_grid_rule(
     out.write_all(line.as_bytes())?;
     out.write_all(reset.as_bytes())?;
     out.write_all(b"\n")
+}
+
+/// Kitty's `C=1` control-data key: place the image at the cursor, but do
+/// not move the cursor afterwards.  mdbat adds this to block-level images
+/// so that it can reserve the rows the image occupies itself.
+const KITTY_NO_CURSOR_MOVEMENT: &str = "C=1";
+
+/// A kitty graphics sequence (APC, `ESC _ G ... ESC \`) in a rendered line:
+/// the control-data header and the base64 payload of its first chunk, plus
+/// where the whole sequence sits in the line.
+struct ApcSequence<'a> {
+    header: &'a str,
+    payload: &'a str,
+    /// Byte range of the sequence within the line.
+    range: std::ops::Range<usize>,
+}
+
+/// Find all kitty graphics sequences in a line, like the wrapping code
+/// sees them: complete sequences only, payloads verbatim.
+fn apc_sequences(line: &str) -> Vec<ApcSequence<'_>> {
+    let mut sequences = Vec::new();
+    let mut offset = 0;
+    while let Some(found) = line[offset..].find("\u{1b}_G") {
+        let start = offset + found;
+        let body_start = start + 3;
+        let Some(terminator) = line[body_start..].find("\u{1b}\\") else {
+            // Unterminated: the wrapping code would carry the rest of the
+            // line verbatim, so there is no image to reason about here.
+            break;
+        };
+        let end = body_start + terminator + 2;
+        let sequence = &line[start..end];
+        let (header, payload) = match sequence.find(';') {
+            Some(separator) => (
+                &sequence[3..separator],
+                &sequence[separator + 1..sequence.len() - 2],
+            ),
+            None => (&sequence[3..sequence.len() - 2], ""),
+        };
+        sequences.push(ApcSequence {
+            header,
+            payload,
+            range: start..end,
+        });
+        offset = end;
+    }
+    sequences
+}
+
+/// The pixel size of a kitty image, from its control data and payload.
+///
+/// Raw pixel data carries the size in `s`/`v`; a PNG (`f=100`) carries it
+/// in its IHDR, which mdcat forwards verbatim.
+fn apc_image_pixel_size(header: &str, payload: &str) -> Option<(u32, u32)> {
+    let mut width = 0;
+    let mut height = 0;
+    let mut format = 0;
+    for key_value in header.split(',') {
+        let Some((key, value)) = key_value.split_once('=') else {
+            continue;
+        };
+        match key {
+            "s" => width = value.parse().unwrap_or(0),
+            "v" => height = value.parse().unwrap_or(0),
+            "f" => format = value.parse().unwrap_or(0),
+            _ => {}
+        }
+    }
+    if width > 0 && height > 0 {
+        return Some((width, height));
+    }
+    if format == 100 {
+        return png_ihdr_size(payload);
+    }
+    None
+}
+
+/// Read the width and height from a PNG's IHDR chunk.
+fn png_ihdr_size(base64_payload: &str) -> Option<(u32, u32)> {
+    use base64::engine::general_purpose::STANDARD;
+    use base64::Engine;
+    // The signature takes 8 bytes, the chunk length and type 8 more, then
+    // the width and height.
+    let head = STANDARD.decode(base64_payload.as_bytes().get(..32)?).ok()?;
+    let head = head.get(..24)?;
+    if &head[..8] != b"\x89PNG\r\n\x1a\n" || &head[12..16] != b"IHDR" {
+        return None;
+    }
+    Some((
+        u32::from_be_bytes(head[16..20].try_into().ok()?),
+        u32::from_be_bytes(head[20..24].try_into().ok()?),
+    ))
+}
+
+/// How many terminal rows an image of `pixel_height` pixels occupies in
+/// cells of `cell_height` pixels: kitty draws images over whole cells.
+fn image_rows_in_cells(pixel_height: u32, cell_height: u32) -> usize {
+    if cell_height == 0 {
+        return 1;
+    }
+    let rows = pixel_height.div_ceil(cell_height);
+    usize::try_from(rows).unwrap_or(1).max(1)
+}
+
+/// Whether a line is nothing but escape sequences, i.e. an image that
+/// mdcat put on a line of its own.  Whitespace still counts as empty, to
+/// tolerate margins around the image.
+fn is_escapes_only(line: &str) -> bool {
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' {
+            // Consume one escape sequence, like the wrapping code does.
+            match chars.peek() {
+                Some('[') => {
+                    chars.next();
+                    for c in chars.by_ref() {
+                        if ('\u{40}'..='\u{7e}').contains(&c) {
+                            break;
+                        }
+                    }
+                }
+                Some(']' | 'P' | 'X' | '^' | '_') => {
+                    chars.next();
+                    while let Some(&next) = chars.peek() {
+                        if next == '\u{7}' {
+                            chars.next();
+                            break;
+                        }
+                        if next == '\u{1b}' {
+                            chars.next();
+                            if chars.peek() == Some(&'\\') {
+                                chars.next();
+                            }
+                            break;
+                        }
+                        chars.next();
+                    }
+                }
+                _ => {
+                    chars.next();
+                }
+            }
+        } else if !c.is_whitespace() {
+            return false;
+        }
+    }
+    true
+}
+
+/// A rendered line, prepared for decoration: the (possibly rewritten)
+/// text and the number of terminal rows its block-level image occupies.
+struct PreparedLine {
+    text: String,
+    is_continuation: bool,
+    image_rows: usize,
+}
+
+/// Prepare rendered lines for the numbered grid: block-level images get
+/// kitty's `C=1` (no cursor movement) so that mdbat can reserve the rows
+/// the image occupies, and the rows are counted for the gutter.
+fn prepare_lines(raw_lines: &[(&str, bool)], cell: Option<(u32, u32)>) -> Vec<PreparedLine> {
+    raw_lines
+        .iter()
+        .map(|(line, is_continuation)| {
+            let mut text = line.to_string();
+            let mut image_rows = 1;
+            if let Some((_, cell_height)) = cell {
+                if is_escapes_only(line) {
+                    // Rewrite from the last sequence back, so that earlier
+                    // byte ranges stay valid while inserting.
+                    for sequence in apc_sequences(line).into_iter().rev() {
+                        // Only the first chunk of an image carries the
+                        // action key and the image data.
+                        if !sequence.header.contains("a=") {
+                            continue;
+                        }
+                        let Some((_, pixel_height)) =
+                            apc_image_pixel_size(sequence.header, sequence.payload)
+                        else {
+                            continue;
+                        };
+                        let rows = image_rows_in_cells(pixel_height, cell_height);
+                        image_rows = image_rows.max(rows);
+                        if rows > 1 {
+                            // Insert C=1 into the control data header,
+                            // before its terminating semicolon.
+                            let header_start = sequence.range.start + 3;
+                            let Some(semicolon) =
+                                line[header_start..].find(';').map(|i| header_start + i)
+                            else {
+                                continue;
+                            };
+                            text.insert_str(semicolon, &format!(",{KITTY_NO_CURSOR_MOVEMENT}"));
+                        }
+                    }
+                }
+            }
+            PreparedLine {
+                text,
+                is_continuation: *is_continuation,
+                image_rows,
+            }
+        })
+        .collect()
 }
 
 /// Write the gutter in front of one rendered line: the line number for
@@ -227,14 +453,15 @@ fn write_gutter(
     line_no: &mut usize,
     is_continuation: bool,
     grid: bool,
+    panel_width: usize,
 ) {
     numbered.push_str(dim);
     if is_continuation {
         // bat keeps wrapped lines unnumbered, with just the grid border.
-        numbered.push_str(" ".repeat(LINE_NUMBER_PANEL_WIDTH).as_str());
+        numbered.push_str(" ".repeat(panel_width).as_str());
     } else {
         *line_no += 1;
-        let _ = write!(numbered, "{:>4}", line_no);
+        let _ = write!(numbered, "{:>width$}", line_no, width = panel_width);
     }
     numbered.push_str(reset);
     // One space after the panel, then the border, then one space before
@@ -267,6 +494,9 @@ fn hard_wrap_line(line: &str, limit: usize) -> Vec<String> {
     let mut width = 0usize;
     // The SGR sequences currently in effect, re-applied after a break.
     let mut active_sgr = String::new();
+    // The OSC 8 link (if any) active at a break, re-opened on the
+    // continuation chunk so the tail of a wrapped link stays clickable.
+    let mut active_link = String::new();
 
     let mut chars = line.chars().peekable();
     while let Some(c) = chars.next() {
@@ -281,6 +511,7 @@ fn hard_wrap_line(line: &str, limit: usize) -> Vec<String> {
                 }
                 chunks.push(std::mem::take(&mut current));
                 current.push_str(&active_sgr);
+                current.push_str(&active_link);
                 width = 0;
             }
             current.push(c);
@@ -319,6 +550,22 @@ fn hard_wrap_line(line: &str, limit: usize) -> Vec<String> {
                     }
                 }
             }
+            Some('_' | 'P' | 'X' | '^') => {
+                // APC (kitty graphics), DCS, SOS and PM: string sequences
+                // terminated by ST (ESC \).  Consume the payload verbatim,
+                // like the OSC branch, so inline image data is never
+                // measured or wrapped like visible text.
+                sequence.push(chars.next().expect("peeked"));
+                while let Some(&next) = chars.peek() {
+                    sequence.push(next);
+                    chars.next();
+                    if next == '\u{1b}' && chars.peek() == Some(&'\\') {
+                        sequence.push('\\');
+                        chars.next();
+                        break;
+                    }
+                }
+            }
             Some(_) => {
                 // Two-character escape sequence; keep it verbatim.
                 sequence.push(chars.next().expect("peeked"));
@@ -333,6 +580,27 @@ fn hard_wrap_line(line: &str, limit: usize) -> Vec<String> {
                 active_sgr.clear();
             } else {
                 active_sgr.push_str(&sequence);
+            }
+        }
+        // Track OSC 8 links so continuation chunks re-open them.
+        if sequence.starts_with("\u{1b}]8;;") {
+            let prefix_len = "\u{1b}]8;;".len();
+            // The sequence ends with BEL (one char) or ST (two chars); a
+            // truncated sequence has no terminator and is not a link.
+            let terminator_len = if sequence.ends_with('\u{7}') {
+                1
+            } else if sequence.ends_with("\u{1b}\\") {
+                2
+            } else {
+                0
+            };
+            if terminator_len > 0 && sequence.len() >= prefix_len + terminator_len {
+                let uri = &sequence[prefix_len..sequence.len() - terminator_len];
+                if uri.is_empty() {
+                    active_link.clear();
+                } else {
+                    active_link = sequence.clone();
+                }
             }
         }
         current.push_str(&sequence);
@@ -382,7 +650,7 @@ pub fn write_decorated_markdown(
     let text = String::from_utf8_lossy(&rendered);
     let had_trailing_newline = text.ends_with('\n');
     let body = text.strip_suffix('\n').unwrap_or(&text);
-    let lines: Vec<(&str, bool)> = body
+    let raw_lines: Vec<(&str, bool)> = body
         .split('\n')
         .map(|line| {
             if let Some(rest) = line.strip_prefix(MdSettings::WRAP_CONTINUATION_MARKER) {
@@ -392,22 +660,74 @@ pub fn write_decorated_markdown(
             }
         })
         .collect();
+    // Block-level images get kitty's no-cursor-movement policy and the
+    // rows they occupy counted, so that the gutter can cover them.
+    let prepared = prepare_lines(&raw_lines, decorations.cell);
+
+    // The number panel must fit the widest line number.  Wrapping splits
+    // lines, which can push the count into the next digit, which widens
+    // the panel, shrinks the content area and wraps further; settle panel
+    // width and wrapping together until they are stable (in practice one
+    // or two passes).
+    let mut panel_width = LINE_NUMBER_PANEL_WIDTH;
+    let mut lines: Vec<(String, bool)> = Vec::new();
+    if decorations.line_numbers {
+        loop {
+            let content_width = decorations
+                .term_width
+                .saturating_sub(number_gutter_width(panel_width, grid));
+            // The frame must hold: mdcat cannot wrap highlighted code (it
+            // would break the syntax state), so any line wider than the
+            // content area gets character-wrapped here, like bat's
+            // character wrapping does.
+            lines = prepared
+                .iter()
+                .flat_map(|prepared_line| {
+                    let chunks = if content_width > 0 {
+                        hard_wrap_line(&prepared_line.text, content_width)
+                    } else {
+                        vec![prepared_line.text.clone()]
+                    };
+                    let wrapped = chunks.into_iter().enumerate().map(move |(index, chunk)| {
+                        (chunk, prepared_line.is_continuation || index > 0)
+                    });
+                    // The rows an inline image occupies continue the
+                    // gutter: no number, just the frame's border.
+                    let image_rows = (1..prepared_line.image_rows).map(|_| (String::new(), true));
+                    wrapped.chain(image_rows)
+                })
+                .collect();
+            let needed = lines.len().to_string().len().max(LINE_NUMBER_PANEL_WIDTH);
+            if needed == panel_width {
+                break;
+            }
+            panel_width = needed;
+        }
+    }
+    let bar_column = grid_bar_column(panel_width);
 
     if let Some(name) = decorations.header {
         if grid {
-            write_grid_rule(out, dim, reset, '┬', decorations.term_width)?;
-            out.write_all(" ".repeat(GRID_BAR_COLUMN - 1).as_bytes())?;
+            write_grid_rule(out, dim, reset, '┬', decorations.term_width, bar_column)?;
+            out.write_all(" ".repeat(bar_column - 1).as_bytes())?;
             out.write_all(dim.as_bytes())?;
             out.write_all("\u{2502}".as_bytes())?;
             out.write_all(reset.as_bytes())?;
             out.write_all(b" File: ")?;
             out.write_all(name.as_bytes())?;
             out.write_all(b"\n")?;
-            write_grid_rule(out, dim, reset, '\u{253c}', decorations.term_width)?;
+            write_grid_rule(
+                out,
+                dim,
+                reset,
+                '\u{253c}',
+                decorations.term_width,
+                bar_column,
+            )?;
         } else {
             let rule = "─".repeat(decorations.term_width.max(1));
             let indent = if decorations.line_numbers {
-                " ".repeat(GRID_BAR_COLUMN - 1)
+                " ".repeat(bar_column - 1)
             } else {
                 String::new()
             };
@@ -426,16 +746,22 @@ pub fn write_decorated_markdown(
         }
     } else if grid {
         // bat draws the top rule even without a header line.
-        write_grid_rule(out, dim, reset, '┬', decorations.term_width)?;
+        write_grid_rule(out, dim, reset, '┬', decorations.term_width, bar_column)?;
     }
 
     if !decorations.line_numbers {
-        // Pass the render through, without the continuation markers.
-        for (index, (line, _)) in lines.iter().enumerate() {
+        // Pass the render through, without the continuation markers, but
+        // keep the rows of a block-level image: the terminal draws the
+        // image over the cells below its first row, so following lines
+        // must start below the image.
+        for (index, prepared_line) in prepared.iter().enumerate() {
             if index > 0 {
                 out.write_all(b"\n")?;
             }
-            out.write_all(line.as_bytes())?;
+            out.write_all(prepared_line.text.as_bytes())?;
+            for _ in 1..prepared_line.image_rows {
+                out.write_all(b"\n")?;
+            }
         }
         if had_trailing_newline {
             out.write_all(b"\n")?;
@@ -443,28 +769,10 @@ pub fn write_decorated_markdown(
         return Ok(());
     }
 
-    // The frame must hold: mdcat cannot wrap highlighted code (it would
-    // break the syntax state), so any line wider than the content area gets
-    // character-wrapped here, like bat's character wrapping does.
-    let content_width = decorations
-        .term_width
-        .saturating_sub(markdown_gutter_width(decorations.line_numbers, grid).unwrap_or(0));
-    let lines: Vec<(String, bool)> = lines
-        .into_iter()
-        .flat_map(|(line, is_continuation)| {
-            let chunks = if content_width > 0 {
-                hard_wrap_line(line, content_width)
-            } else {
-                vec![line.to_owned()]
-            };
-            chunks
-                .into_iter()
-                .enumerate()
-                .map(move |(index, chunk)| (chunk, is_continuation || index > 0))
-        })
-        .collect();
-
-    let mut numbered = String::with_capacity(text.len() + (GRID_BAR_COLUMN + 4) * lines.len());
+    // Note on memory: the input bytes, the rendered buffer and this
+    // numbered output coexist, so peak use is a few times the input size;
+    // that is the accepted cost of numbering after rendering.
+    let mut numbered = String::with_capacity(text.len() + (bar_column + 4) * lines.len());
     let mut line_no = 0usize;
     for (line, is_continuation) in lines {
         write_gutter(
@@ -474,6 +782,7 @@ pub fn write_decorated_markdown(
             &mut line_no,
             is_continuation,
             grid,
+            panel_width,
         );
         numbered.push_str(&line);
         // A line that carries ANSI styles must not bleed them into the next
@@ -486,7 +795,7 @@ pub fn write_decorated_markdown(
     out.write_all(numbered.as_bytes())?;
 
     if grid {
-        write_grid_rule(out, dim, reset, '┴', decorations.term_width)?;
+        write_grid_rule(out, dim, reset, '┴', decorations.term_width, bar_column)?;
     }
     Ok(())
 }
@@ -636,6 +945,7 @@ mod tests {
             grid: false,
             colored: false,
             term_width: 40,
+            cell: None,
         };
         super::write_decorated_markdown(b"a\n\nb\n".to_vec(), &decorations, &mut out).unwrap();
         assert_eq!(String::from_utf8(out).unwrap(), "   1 a\n   2 \n   3 b\n");
@@ -650,6 +960,7 @@ mod tests {
             grid: false,
             colored: false,
             term_width: 8,
+            cell: None,
         };
         super::write_decorated_markdown(b"hi\n".to_vec(), &decorations, &mut out).unwrap();
         let output = String::from_utf8(out).unwrap();
@@ -669,6 +980,7 @@ mod tests {
             grid: false,
             colored: true,
             term_width: 40,
+            cell: None,
         };
         super::write_decorated_markdown(b"x\n".to_vec(), &decorations, &mut out).unwrap();
         let output = String::from_utf8(out).unwrap();
@@ -684,6 +996,7 @@ mod tests {
             grid: true,
             colored: false,
             term_width: 40,
+            cell: None,
         };
         super::write_decorated_markdown(Vec::new(), &decorations, &mut out).unwrap();
         assert!(out.is_empty());
@@ -698,6 +1011,7 @@ mod tests {
             grid: true,
             colored: false,
             term_width: 20,
+            cell: None,
         };
         // \u{16} marks a line that mdcat wrapped.
         super::write_decorated_markdown(b"a\n\x16b\n".to_vec(), &decorations, &mut out).unwrap();
@@ -723,6 +1037,7 @@ mod tests {
             grid: false,
             colored: false,
             term_width: 40,
+            cell: None,
         };
         super::write_decorated_markdown(b"x\n\x16y\n".to_vec(), &decorations, &mut out).unwrap();
         // No grid: continuations still show no number, just the blank slot.
@@ -738,6 +1053,7 @@ mod tests {
             grid: false,
             colored: false,
             term_width: 40,
+            cell: None,
         };
         super::write_decorated_markdown(b"x\n\x16y\n".to_vec(), &decorations, &mut out).unwrap();
         // Markers must never leak into the output.
@@ -786,5 +1102,284 @@ mod tests {
         assert!(chunks[1].starts_with("\u{1b}[31m"), "got: {chunks:?}");
         // Every chunk but the last closes with a reset.
         assert!(chunks[0].ends_with("\x1b[0m"), "got: {chunks:?}");
+    }
+
+    #[test]
+    fn hard_wrap_never_splits_string_sequences() {
+        // Kitty graphics (APC, ESC _ ... ESC \) and DCS (ESC P ... ESC \):
+        // the payload must survive verbatim, counting zero width, so
+        // inline images are never torn apart by wrapping.
+        let apc = "\u{1b}_Gf=100,s=10,v=10,a=T,f=38;AAAAAAAAAAAAAAAAAAAA\u{1b}\\";
+        let dcs = "\u{1b}P$t1;1q#0;2;0;0;0#0~~\u{1b}\\";
+        for sequence in [apc, dcs] {
+            // Zero width: "hi" + "ab" fit within 4 cells, so the whole
+            // line comes out as one chunk with the sequence untouched.
+            assert_eq!(
+                super::hard_wrap_line(&format!("hi{sequence}ab"), 4),
+                vec![format!("hi{sequence}ab")]
+            );
+            // Wrapping never cuts through the sequence, and the payload
+            // does not push the break point: only "hi" + "cd" fill the
+            // limit of 4 cells, so the wrap lands before "ef", never
+            // inside the payload.
+            let chunks = super::hard_wrap_line(&format!("hi{sequence}cdef"), 4);
+            assert_eq!(chunks.len(), 2, "got: {chunks:?}");
+            assert!(chunks[0].contains(sequence), "got: {chunks:?}");
+            assert_eq!(
+                chunks[0],
+                format!("hi{sequence}cd\x1b[0m"),
+                "got: {chunks:?}"
+            );
+            assert_eq!(chunks[1], "ef", "got: {chunks:?}");
+        }
+    }
+
+    #[test]
+    fn hard_wrap_reopens_osc8_links_on_continuations() {
+        // mdcat emits OSC 8 links terminated by ST (ESC \); when a link
+        // wraps, the continuation chunk must re-open the link, or the tail
+        // of the link text stops being clickable.  An empty OSC 8 (close)
+        // must not be re-opened.
+        let open = "\u{1b}]8;;https://example.com/a\u{1b}\\";
+        let close = "\u{1b}]8;;\u{1b}\\";
+        let line = format!("{open}wordwordword{close}plain");
+        let chunks = super::hard_wrap_line(&line, 5);
+        assert_eq!(chunks.len(), 4, "got: {chunks:?}");
+        // Every continuation inside the link re-opens it.
+        assert!(chunks[1].starts_with(open), "got: {chunks:?}");
+        assert!(chunks[2].starts_with(open), "got: {chunks:?}");
+        // After the link is closed, continuations stay plain.
+        assert!(!chunks[3].contains(open), "got: {chunks:?}");
+    }
+
+    #[test]
+    fn hard_wrap_survives_malformed_osc8_sequences() {
+        // A truncated OSC 8 sequence (no terminator) must not panic and
+        // must not be mistaken for a link.
+        for line in ["\u{1b}]8;;", "\u{1b}]8;;h", "\u{1b}]8;;https://example.com"] {
+            let chunks = super::hard_wrap_line(line, 80);
+            assert_eq!(chunks, vec![line.to_owned()], "got: {chunks:?}");
+        }
+    }
+
+    /// A kitty graphics escape sequence for a PNG of `width`x`height`
+    /// pixels, structured like mdcat writes it for a passthrough PNG:
+    /// `f=100` with the original size only in the PNG's IHDR (`s`/`v` 0).
+    fn kitty_png_apc(width: u32, height: u32) -> String {
+        use base64::engine::general_purpose::STANDARD;
+        use base64::Engine;
+        let mut png = Vec::new();
+        png.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+        png.extend_from_slice(&13u32.to_be_bytes()); // IHDR chunk length
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&width.to_be_bytes());
+        png.extend_from_slice(&height.to_be_bytes());
+        png.extend_from_slice(&[8, 2, 0, 0, 0]); // 8 bit RGB, no interlace
+                                                 // A small PNG fits into mdcat's 4096 byte chunk, so m=0 already.
+        format!(
+            "\u{1b}_Ga=T,t=d,I=1,f=100,s=0,v=0,m=0,q=2;{}\u{1b}\\",
+            STANDARD.encode(&png)
+        )
+    }
+
+    #[test]
+    fn decorated_markdown_extends_gutter_through_inline_image() {
+        let mut out: Vec<u8> = Vec::new();
+        let decorations = super::MarkdownDecorations {
+            header: None,
+            line_numbers: true,
+            grid: true,
+            colored: false,
+            term_width: 40,
+            cell: Some((10, 21)),
+        };
+        // A 10x42 pixel image is two rows of 21 pixel cells.
+        let apc = kitty_png_apc(10, 42);
+        let rendered = format!("before\n{apc}\nafter\n");
+        super::write_decorated_markdown(rendered.into_bytes(), &decorations, &mut out).unwrap();
+        let output = String::from_utf8(out).unwrap();
+        assert_eq!(
+            output,
+            format!(
+                "{}\n   1 │ before\n   2 │ {apc}\u{1b}[0m\n     │ \n   3 │ after\n{}\n",
+                "─".repeat(5) + "┬" + &"─".repeat(34),
+                "─".repeat(5) + "┴" + &"─".repeat(34),
+                apc = apc.replace("q=2;", "q=2,C=1;"),
+            ),
+            "got: {output}"
+        );
+    }
+
+    #[test]
+    fn decorated_markdown_extends_gutter_through_tall_image() {
+        let mut out: Vec<u8> = Vec::new();
+        let decorations = super::MarkdownDecorations {
+            header: None,
+            line_numbers: true,
+            grid: true,
+            colored: false,
+            term_width: 40,
+            cell: Some((10, 21)),
+        };
+        // Four rows of 21 pixel cells (64 px overflows the third row): three
+        // continuation rows below the image row.
+        let apc = kitty_png_apc(10, 64);
+        let rendered = format!("before\n{apc}\nafter\n");
+        super::write_decorated_markdown(rendered.into_bytes(), &decorations, &mut out).unwrap();
+        let output = String::from_utf8(out).unwrap();
+        assert_eq!(
+            output,
+            format!(
+                "{}\n   1 │ before\n   2 │ {apc}\u{1b}[0m\n     │ \n     │ \n     │ \n   3 │ after\n{}\n",
+                "─".repeat(5) + "┬" + &"─".repeat(34),
+                "─".repeat(5) + "┴" + &"─".repeat(34),
+                apc = apc.replace("q=2;", "q=2,C=1;"),
+            ),
+            "got: {output}"
+        );
+    }
+
+    #[test]
+    fn decorated_markdown_reserves_image_rows_without_line_numbers() {
+        let mut out: Vec<u8> = Vec::new();
+        let decorations = super::MarkdownDecorations {
+            header: None,
+            line_numbers: false,
+            grid: false,
+            colored: false,
+            term_width: 40,
+            cell: Some((10, 21)),
+        };
+        // Without numbers the image still needs its rows reserved, or the
+        // terminal draws the following lines over the image.
+        let apc = kitty_png_apc(10, 42);
+        let rendered = format!("before\n{apc}\nafter\n");
+        super::write_decorated_markdown(rendered.into_bytes(), &decorations, &mut out).unwrap();
+        let output = String::from_utf8(out).unwrap();
+        assert_eq!(
+            output,
+            format!(
+                "before\n{apc}\n\nafter\n",
+                apc = apc.replace("q=2;", "q=2,C=1;")
+            ),
+            "got: {output}"
+        );
+    }
+
+    #[test]
+    fn decorated_markdown_keeps_single_row_image_flush() {
+        let mut out: Vec<u8> = Vec::new();
+        let decorations = super::MarkdownDecorations {
+            header: None,
+            line_numbers: true,
+            grid: true,
+            colored: false,
+            term_width: 40,
+            cell: Some((10, 21)),
+        };
+        // Exactly one cell tall: no continuation rows and no C=1.
+        let apc = kitty_png_apc(10, 21);
+        let rendered = format!("before\n{apc}\nafter\n");
+        super::write_decorated_markdown(rendered.into_bytes(), &decorations, &mut out).unwrap();
+        let output = String::from_utf8(out).unwrap();
+        assert_eq!(
+            output,
+            format!(
+                "{}\n   1 │ before\n   2 │ {apc}\u{1b}[0m\n   3 │ after\n{}\n",
+                "─".repeat(5) + "┬" + &"─".repeat(34),
+                "─".repeat(5) + "┴" + &"─".repeat(34),
+            ),
+            "got: {output}"
+        );
+    }
+
+    #[test]
+    fn decorated_markdown_leaves_images_alone_without_cell_size() {
+        let mut out: Vec<u8> = Vec::new();
+        let decorations = super::MarkdownDecorations {
+            header: None,
+            line_numbers: true,
+            grid: true,
+            colored: false,
+            term_width: 40,
+            cell: None,
+        };
+        // No cell size (a pipe, say): mdbat cannot know how many rows the
+        // image takes, so the terminal's default cursor policy stays.
+        let apc = kitty_png_apc(10, 420);
+        let rendered = format!("before\n{apc}\nafter\n");
+        super::write_decorated_markdown(rendered.into_bytes(), &decorations, &mut out).unwrap();
+        let output = String::from_utf8(out).unwrap();
+        assert_eq!(
+            output,
+            format!(
+                "{}\n   1 │ before\n   2 │ {apc}\u{1b}[0m\n   3 │ after\n{}\n",
+                "─".repeat(5) + "┬" + &"─".repeat(34),
+                "─".repeat(5) + "┴" + &"─".repeat(34),
+            ),
+            "got: {output}"
+        );
+        assert!(!output.contains("C=1"), "got: {output}");
+    }
+
+    #[test]
+    fn decorated_markdown_leaves_inline_images_to_the_terminal() {
+        let mut out: Vec<u8> = Vec::new();
+        let decorations = super::MarkdownDecorations {
+            header: None,
+            line_numbers: true,
+            grid: true,
+            colored: false,
+            term_width: 40,
+            cell: Some((10, 21)),
+        };
+        // An image with text around it is the terminal's business: the
+        // default cursor policy advances past the image columns.
+        let apc = kitty_png_apc(10, 42);
+        let rendered = format!("text {apc} more\n");
+        super::write_decorated_markdown(rendered.into_bytes(), &decorations, &mut out).unwrap();
+        let output = String::from_utf8(out).unwrap();
+        assert_eq!(
+            output,
+            format!(
+                "{}\n   1 │ text {apc} more\u{1b}[0m\n{}\n",
+                "─".repeat(5) + "┬" + &"─".repeat(34),
+                "─".repeat(5) + "┴" + &"─".repeat(34),
+            ),
+            "got: {output}"
+        );
+        assert!(!output.contains("C=1"), "got: {output}");
+    }
+
+    #[test]
+    fn decorated_markdown_widens_panel_for_large_line_numbers() {
+        let mut out: Vec<u8> = Vec::new();
+        let decorations = super::MarkdownDecorations {
+            header: None,
+            line_numbers: true,
+            grid: true,
+            colored: false,
+            term_width: 40,
+            cell: None,
+        };
+        let body: String = (1..=10_020).map(|_| "x\n").collect();
+        super::write_decorated_markdown(body.into_bytes(), &decorations, &mut out).unwrap();
+        let output = String::from_utf8(out).unwrap();
+        // The panel widens to five digits, so the grid junction in the
+        // rules and the bar of every numbered line stay in the same
+        // column, even for five-digit line numbers.
+        let rule_line = output
+            .lines()
+            .find(|line| line.contains('┬'))
+            .expect("expected a top rule");
+        let number_line = output
+            .lines()
+            .find(|line| line.starts_with("10000"))
+            .expect("expected a five-digit line number");
+        assert_eq!(
+            rule_line.chars().position(|c| c == '┬'),
+            number_line.chars().position(|c| c == '│'),
+            "rule: {rule_line:?}, number: {number_line:?}"
+        );
     }
 }

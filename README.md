@@ -13,8 +13,7 @@ $ mdbat notes.md todo.py # mixed inputs, one pager
 
 Markdown files (`.md`, `.markdown`, `.mdown`, `.mkdn`, `.mkd`, `.mdx`) are
 rendered with the **mdcat engine**: nice CommonMark rendering for terminals,
-inline links, inline images in supported terminals, and code block
-highlighting via syntect.  Everything else is shown with the **bat engine**
+inline links, and code block highlighting via syntect.  Everything else is shown with the **bat engine**
 (bat as a library): syntax highlighting, line numbers, a file name header, and
 a grid, just like `bat` would show it.
 
@@ -62,7 +61,7 @@ Local patches carried on top of the vendored upstream sources:
 ## Building
 
 Run `cargo build --release`.  Building requires `libcurl` (used by the
-markdown engine for remote images).
+markdown engine for remote resources).
 
 Install with:
 
@@ -73,17 +72,21 @@ $ cargo install --path crates/mdbat
 ## Pager
 
 The pager is taken from `$MDBAT_PAGER`, `$MDCAT_PAGER` or `$PAGER`, and
-defaults to `less -r`.  One pager wraps the output of all inputs, so mixed
+defaults to `less -R -F`.  One pager wraps the output of all inputs, so mixed
 invocations page as a single document.
+
+A pager cannot pass terminal-specific protocols through, and mdbat always
+pages in a terminal, so **mdbat does not render images**: an image shows up
+as its path in a clickable link, so you still see where the image points.
+The image rendering code is parked for now; the `-P`/`--no-pager` option
+that used to bypass the pager is gone until the feature returns.
 
 ## Licence
 
-The mdbat code itself ([crates/mdbat](crates/mdbat)) is MIT licensed —
-Copyright (c) 2026 glc, see [crates/mdbat/LICENSE](crates/mdbat/LICENSE).
-
-The vendored crates keep their upstream licences, which also apply to this
-repository as a whole: [mdcat] and [pulldown-cmark-mdcat] by Sebastian
-Wiesner and contributors are MPL-2.0 (and Apache-2.0 where noted), see
-[LICENSE](LICENSE).  [bat] is used as a library under MIT OR Apache-2.0.
+The whole repository is MPL-2.0 (and Apache-2.0 where noted), see
+[LICENSE](LICENSE); [crates/mdbat](crates/mdbat) carries the same licence, as
+it is a derivative of [mdcat].  [mdcat] and [pulldown-cmark-mdcat] are by
+Sebastian Wiesner and contributors.  [bat] is used as a library under
+MIT OR Apache-2.0.
 
 [pulldown-cmark-mdcat]: https://github.com/swsnr/mdcat

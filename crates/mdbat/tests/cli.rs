@@ -56,7 +56,7 @@ mod cli {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("sample.md");
         std::fs::write(&file, "# Hello mdbat\n\nSome *markdown* text.\n").unwrap();
-        let output = run_mbat([file.to_str().unwrap(), "-P"]);
+        let output = run_mbat([file.to_str().unwrap()]);
         let stdout = std::str::from_utf8(&output.stdout).unwrap();
         assert!(
             output.status.success(),
@@ -72,7 +72,7 @@ mod cli {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("sample.md");
         std::fs::write(&file, "# One\n\nTwo\n").unwrap();
-        let output = run_mbat(["-n", "-c", file.to_str().unwrap(), "-P"]);
+        let output = run_mbat(["-n", "-c", file.to_str().unwrap()]);
         let stdout = std::str::from_utf8(&output.stdout).unwrap();
         assert!(
             output.status.success(),
@@ -134,7 +134,7 @@ mod cli {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("binary-ish.md");
         std::fs::write(&file, b"# Title\n\ninvalid: \xff\xfe bytes\n").unwrap();
-        let output = run_mbat(["-c", "-P", file.to_str().unwrap()]);
+        let output = run_mbat(["-c", file.to_str().unwrap()]);
         let stdout = std::str::from_utf8(&output.stdout).unwrap();
         assert!(
             output.status.success(),
@@ -237,7 +237,7 @@ mod cli {
         std::fs::write(&file, "print('hello mdbat')\n").unwrap();
         // Piped output: no decorations, so pass -n explicitly to check the
         // bat engine ran.
-        let output = run_mbat([file.to_str().unwrap(), "-n", "-P"]);
+        let output = run_mbat([file.to_str().unwrap(), "-n"]);
         let stdout = std::str::from_utf8(&output.stdout).unwrap();
         assert!(
             output.status.success(),
@@ -256,7 +256,7 @@ mod cli {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("plain.md");
         std::fs::write(&file, "# Just text\n").unwrap();
-        let output = run_mbat(["-M", "-n", file.to_str().unwrap(), "-P"]);
+        let output = run_mbat(["-M", "-n", file.to_str().unwrap()]);
         let stdout = std::str::from_utf8(&output.stdout).unwrap();
         assert!(
             output.status.success(),
@@ -276,7 +276,7 @@ mod cli {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("script"); // no extension
         std::fs::write(&file, "x = 1\n").unwrap();
-        let output = run_mbat(["-l", "python", file.to_str().unwrap(), "-P"]);
+        let output = run_mbat(["-l", "python", file.to_str().unwrap()]);
         let stdout = std::str::from_utf8(&output.stdout).unwrap();
         assert!(
             output.status.success(),
@@ -293,7 +293,7 @@ mod cli {
         std::fs::write(&md, "# The heading\n").unwrap();
         let py = dir.path().join("code.py");
         std::fs::write(&py, "print('code')\n").unwrap();
-        let output = run_mbat(["-n", md.to_str().unwrap(), py.to_str().unwrap(), "-P"]);
+        let output = run_mbat(["-n", md.to_str().unwrap(), py.to_str().unwrap()]);
         let stdout = std::str::from_utf8(&output.stdout).unwrap();
         assert!(
             output.status.success(),
@@ -306,10 +306,50 @@ mod cli {
 
     #[test]
     fn missing_file_fails_gracefully() {
-        let output = run_mbat(["-P", "definitely-missing-file.md"]);
+        let output = run_mbat(["definitely-missing-file.md"]);
         assert!(!output.status.success());
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains("Error:"), "got: {stderr}");
+    }
+
+    #[test]
+    fn no_pager_flag_is_gone() {
+        // 圖片渲染暫時停用：-P/--no-pager 已拔掉，再也不接受。
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("sample.md");
+        std::fs::write(&file, "# One\n").unwrap();
+        let output = run_mbat(["-P", file.to_str().unwrap()]);
+        assert!(!output.status.success(), "-P must not be accepted any more");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("unexpected argument"), "got: {stderr}");
+    }
+
+    #[test]
+    fn showcase_renders_without_image_protocols() {
+        // 圖片渲染暫時停用：showcase 不再嵌圖，就算終端是 kitty（靠 $TERM
+        // 偵測，pipe 下也會選到圖協定），輸出也不得含任何 terminal image
+        // protocol（kitty APC `ESC _`）。
+        let showcase = concat!(env!("CARGO_MANIFEST_DIR"), "/../../sample/showcase.md");
+        let output = mdbat()
+            .arg(showcase)
+            .env("TERM", "xterm-kitty")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            !output.stdout.windows(2).any(|w| w == b"\x1b_"),
+            "kitty APC image sequence in showcase output"
+        );
+        // 但超連結還是要正常 render（showcase 仍宣稱的功能）。
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            stdout.contains("rust-lang.org"),
+            "expected the hyperlink, got: {stdout}"
+        );
     }
 
     #[test]
@@ -318,5 +358,144 @@ mod cli {
         let stdout = std::str::from_utf8(&output.stdout).unwrap();
         assert!(output.status.success());
         assert!(stdout.contains("mdbat"), "got: {stdout}");
+    }
+
+    #[test]
+    fn detect_terminal_reports_detected_terminal_on_a_tty() {
+        // `script` runs mdbat on a pty, so stdout is a terminal and paging
+        // turns on; --detect-terminal must still report the terminal that
+        // detection finds, not the pager's ANSI fallback.
+        let exe = env!("CARGO_BIN_EXE_mdbat");
+        let output = Command::new("script")
+            .args(["-qec", &format!("{exe} --detect-terminal"), "/dev/null"])
+            .env("TERM", "xterm-kitty")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(stdout.contains("Terminal: kitty"), "got: {stdout:?}");
+    }
+
+    #[test]
+    fn fail_flag_stops_at_first_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let good = dir.path().join("good.md");
+        std::fs::write(&good, "# Good\n").unwrap();
+        let good2 = dir.path().join("good2.md");
+        std::fs::write(&good2, "# Good two\n").unwrap();
+        let output = run_mbat([
+            "--fail",
+            good.to_str().unwrap(),
+            "definitely-missing.md",
+            good2.to_str().unwrap(),
+        ]);
+        assert!(!output.status.success(), "expected a non-zero exit code");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(stdout.contains("Good"), "got: {stdout}");
+        assert!(
+            !stdout.contains("Good two"),
+            "--fail must stop at the first error: {stdout}"
+        );
+    }
+
+    #[test]
+    fn without_fail_all_inputs_are_tried_and_exit_code_is_nonzero() {
+        let dir = tempfile::tempdir().unwrap();
+        let good = dir.path().join("good.md");
+        std::fs::write(&good, "# Good\n").unwrap();
+        let good2 = dir.path().join("good2.md");
+        std::fs::write(&good2, "# Good two\n").unwrap();
+        let output = run_mbat([
+            good.to_str().unwrap(),
+            "definitely-missing.md",
+            good2.to_str().unwrap(),
+        ]);
+        // Every input is tried despite the failed one...
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(stdout.contains("Good two"), "got: {stdout}");
+        // ...and a failed input makes the whole run fail.
+        assert!(
+            !output.status.success(),
+            "expected a non-zero exit code when an input fails"
+        );
+    }
+
+    #[test]
+    fn plain_output_suppresses_decorations() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("sample.md");
+        std::fs::write(&file, "# Plain\n").unwrap();
+        // Paging turns decorations on, so --plain must actively suppress
+        // them: no grid border, no header, no line numbers.
+        let output = mdbat()
+            .args(["-p", "-c", "--plain", file.to_str().unwrap()])
+            .env("PAGER", "cat")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(!stdout.contains('│'), "got: {stdout}");
+        assert!(!stdout.contains("File: "), "got: {stdout}");
+        assert!(!stdout.contains("1 "), "got: {stdout}");
+        assert!(stdout.contains("Plain"), "got: {stdout}");
+    }
+
+    #[test]
+    fn markdown_flag_forces_markdown_engine() {
+        let dir = tempfile::tempdir().unwrap();
+        // A source file that would normally go to the bat engine.
+        let file = dir.path().join("sample.py");
+        std::fs::write(&file, "x = 1\n").unwrap();
+        let output = run_mbat(["-m", "-c", file.to_str().unwrap()]);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(stdout.contains("x = 1"), "got: {stdout}");
+    }
+
+    #[test]
+    fn columns_limit_line_length() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("long.md");
+        std::fs::write(&file, format!("{}\n", "word ".repeat(30))).unwrap();
+        let output = run_mbat(["-c", "--columns", "20", file.to_str().unwrap()]);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        for line in stdout.lines() {
+            assert!(
+                line.chars().count() <= 20,
+                "line exceeds --columns 20: {line:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn invalid_theme_degrades_to_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("sample.py");
+        std::fs::write(&file, "print(1)\n").unwrap();
+        let output = run_mbat(["-t", "definitely-not-a-real-theme", file.to_str().unwrap()]);
+        assert!(
+            output.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(stdout.contains("print(1)"), "got: {stdout}");
     }
 }

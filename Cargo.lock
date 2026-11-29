@@ -1307,6 +1307,7 @@ version = "0.1.0"
 dependencies = [
  "anstyle-query",
  "anyhow",
+ "base64 0.22.1",
  "bat",
  "clap",
  "clap_complete",
