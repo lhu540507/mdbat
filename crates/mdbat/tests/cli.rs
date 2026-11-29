@@ -314,7 +314,7 @@ mod cli {
 
     #[test]
     fn no_pager_flag_is_gone() {
-        // 圖片渲染暫時停用：-P/--no-pager 已拔掉，再也不接受。
+        // image rendering is parked for now so no_pager is gone
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("sample.md");
         std::fs::write(&file, "# One\n").unwrap();
@@ -326,9 +326,9 @@ mod cli {
 
     #[test]
     fn showcase_renders_without_image_protocols() {
-        // 圖片渲染暫時停用：showcase 不再嵌圖，就算終端是 kitty（靠 $TERM
-        // 偵測，pipe 下也會選到圖協定），輸出也不得含任何 terminal image
-        // protocol（kitty APC `ESC _`）。
+        // image rendering is parked for now
+        // showcase has no image embeds and no terminal is detected for output
+        // so even kitty must not emit APC image sequences
         let showcase = concat!(env!("CARGO_MANIFEST_DIR"), "/../../sample/showcase.md");
         let output = mdbat()
             .arg(showcase)
@@ -344,7 +344,7 @@ mod cli {
             !output.stdout.windows(2).any(|w| w == b"\x1b_"),
             "kitty APC image sequence in showcase output"
         );
-        // 但超連結還是要正常 render（showcase 仍宣稱的功能）。
+        // hyperlinks still render like before
         let stdout = String::from_utf8_lossy(&output.stdout);
         assert!(
             stdout.contains("rust-lang.org"),

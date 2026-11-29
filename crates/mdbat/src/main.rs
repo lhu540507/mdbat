@@ -93,9 +93,10 @@ fn main() {
         // A pager won't support any terminal-specific features
         TerminalProgram::Ansi
     } else {
-        // 圖片渲染暫時停用（見 CHANGELOG.md）：這行偵測留著，等圖片功能
-        // 回來時取消註解即可；現在一律退回 plain ANSI，讓所有路徑（pager、
-        // pipe）都不再輸出圖片協定，超連結不受影響。
+        // image rendering is parked for now
+        // uncomment detect() when it comes back
+        // until then always use plain ANSI so no path emits image protocols
+        // hyperlinks still work
         // TerminalProgram::detect()
         TerminalProgram::Ansi
     };

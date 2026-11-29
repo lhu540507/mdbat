@@ -102,8 +102,8 @@ pub struct Args {
     /// Paginate output with a pager like less (default: only if stdout is a
     /// terminal).  Matches bat's `--paging=always`: when stdout is not a
     /// terminal, the pager degrades to plain output.
-    // 暫時停用：圖片渲染還沒有準備好，等它回來時再把 -P/--no-pager 加回來
-    // （見 CHANGELOG.md 的 Unreleased 段落）。
+    // image rendering is parked for now
+    // bring back -P/--no-pager when it returns
     #[arg(short = 'p', long)]
     pub paginate: bool,
     /// Disable all colours and other styles.
@@ -125,8 +125,8 @@ pub struct Args {
 
 impl Args {
     /// How to page output for these arguments.
-    // No `Paging::Never` any more: image rendering is parked (see CHANGELOG),
-    // so mdbat always pages in a terminal and no flag bypasses the pager.
+    // no Paging::Never any more
+    // image rendering is parked so nothing bypasses the pager
     pub fn paging(&self) -> Paging {
         if self.paginate {
             Paging::Always
@@ -176,7 +176,7 @@ mod tests {
 
     #[test]
     fn no_pager_flag_is_rejected() {
-        // 圖片渲染暫時停用，-P/--no-pager 已從 CLI 拔掉（見 CHANGELOG.md）。
+        // image rendering is parked for now so no_pager is gone
         assert!(Args::try_parse_from(["mdbat", "-P", "foo.md"]).is_err());
         assert!(Args::try_parse_from(["mdbat", "--no-pager", "foo.md"]).is_err());
     }
