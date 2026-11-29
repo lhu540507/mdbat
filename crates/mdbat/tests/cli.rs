@@ -353,6 +353,63 @@ mod cli {
     }
 
     #[test]
+    fn parked_images_leave_no_image_sequences() {
+        // image rendering is parked for now
+        // a file with an image must not emit kitty APC sequences even when
+        // the terminal looks like kitty, and the image degrades to its path
+        // as link text with the alt text suppressed
+        let logo = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../sample/rust-logo-128x128.png"
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("image.md");
+        std::fs::write(&file, format!("![ALT-TEXT-MARKER]({logo})\n")).unwrap();
+        let output = mdbat()
+            .arg(file.to_str().unwrap())
+            .env("TERM", "xterm-kitty")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            !output.stdout.windows(2).any(|w| w == b"\x1b_"),
+            "kitty APC image sequence in output"
+        );
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            stdout.contains("rust-logo-128x128.png"),
+            "expected the image path as link text, got: {stdout}"
+        );
+        assert!(
+            !stdout.contains("ALT-TEXT-MARKER"),
+            "alt text must stay suppressed, got: {stdout}"
+        );
+    }
+
+    #[test]
+    fn detect_terminal_reports_forced_terminals() {
+        // --no-colour and --ansi force Dumb/Ansi for --detect-terminal too,
+        // not just for rendering
+        for (flag, expected) in [("-c", "dumb"), ("--ansi", "ansi")] {
+            let output = mdbat().args([flag, "--detect-terminal"]).output().unwrap();
+            assert!(
+                output.status.success(),
+                "stderr: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                stdout.contains(&format!("Terminal: {expected}")),
+                "got: {stdout:?}"
+            );
+        }
+    }
+
+    #[test]
     fn completions_generate() {
         let output = run_mbat(["--completions", "bash"]);
         let stdout = std::str::from_utf8(&output.stdout).unwrap();

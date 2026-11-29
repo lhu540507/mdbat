@@ -28,8 +28,9 @@ This project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html
 ### Changed
 
 - The whole repository is MPL-2.0 (and Apache-2.0 where noted) now: the
-  stray MIT licence file for `crates/mdbat` is gone, and the crate metadata
-  points at this repository instead of upstream mdcat.
+  stray MIT licence file for `crates/mdbat` is replaced by an MPL-2.0 copy,
+  and the crate metadata points at the mdbat repository instead of upstream
+  mdcat.
 - The line-number panel widens when a rendered document has more than
   9,999 lines, so the grid border stays aligned with the numbers.
 - `--detect-terminal` reports the terminal that detection finds, instead of

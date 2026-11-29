@@ -136,10 +136,11 @@ so the whole binary shares one syntect.
 
 All inputs share one `mdcat::Output`: a single pager is spawned once and every
 file streams through it, so mixed invocations page as one document. Paging is
-always on with `-p`, and by default only when stdout is a terminal; a pager
-that ends up writing to a pipe (forced `-p` into a pipe) degrades to plain
-output. Decorations and colours apply when writing to a terminal or a pager,
-and are dropped otherwise; `--plain` disables the decorations explicitly.
+always on with `-p`, and by default only when stdout is a terminal; forcing
+`-p` into a pipe still spawns the pager (a real pager like less then just
+passes the bytes through), so decorations and colours stay on. Decorations
+and colours apply when writing to a terminal or a pager, and are dropped
+otherwise; `--plain` disables the decorations explicitly.
 
 ### Terminal handling
 
@@ -179,8 +180,8 @@ until the feature returns.
   reason for the parking above: in a terminal mdbat always pages, so image
   sequences could never reach it anyway.
 * **Piped output without `-p` is plain**: no file header, no grid, no line
-  numbers, and the bat engine drops its colours. Markdown still renders its
-  own inline styles, since its terminal is ANSI.
+  numbers unless `-n`, and the bat engine drops its colours. Markdown still
+  renders its own inline styles, since its terminal is ANSI.
 * **`--theme` only affects the bat engine**; markdown code blocks always use
   the mdcat default theme.
 * **One pager for all inputs** — there is no per-file paging, and `--columns`

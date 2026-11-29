@@ -74,9 +74,9 @@ mdcat engine:
 
 Output:
 
-* `-p, --paginate` — always page (default: page only if stdout is a
-  terminal; like bat's `--paging=always`, a pager writing to a pipe degrades
-  to plain output)
+* `-p, --paginate` — always page, even into a pipe (default: page only if
+  stdout is a terminal; the pager is spawned regardless, and a real pager
+  like less just passes the bytes through, keeping decorations and colours)
 * `-c, --no-colour` — disable all colours and styles
 * `--columns N` — maximum number of columns
 * `--detect-terminal` — print the detected terminal and exit

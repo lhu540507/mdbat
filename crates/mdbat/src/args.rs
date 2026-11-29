@@ -26,7 +26,7 @@ Engine selection: --markdown wins over --no-markdown and --language, which
 win over file extensions.  Standard input defaults to the markdown engine.
 
 See 'man 1 mdcat' and 'man 1 bat' for the two halves of mdbat.
-Report issues to <https://github.com/BIRSAx2/mdcat>."
+Report issues to <https://github.com/lhu540507/mdbat>."
 }
 
 fn long_version() -> &'static str {
@@ -100,8 +100,9 @@ pub struct Args {
 
     // Output handling
     /// Paginate output with a pager like less (default: only if stdout is a
-    /// terminal).  Matches bat's `--paging=always`: when stdout is not a
-    /// terminal, the pager degrades to plain output.
+    /// terminal).  With `-p` mdbat pages even when stdout is a pipe: the
+    /// pager is spawned regardless (a real pager like less then just passes
+    /// the bytes through), so the bat-style decorations and colours stay on.
     // image rendering is parked for now
     // bring back -P/--no-pager when it returns
     #[arg(short = 'p', long)]

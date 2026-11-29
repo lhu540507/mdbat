@@ -7,8 +7,8 @@ keywords = ["markdown", "less", "cat", "bat", "syntax-highlighting"]
 categories.workspace = true
 # This crate is mdbat's own, not vendored: point the metadata at this
 # repository and its maintainer, not at the upstream mdcat project.
-homepage = "https://github.com/BIRSAx2/mdcat"
-repository = "https://github.com/BIRSAx2/mdcat"
+homepage = "https://github.com/lhu540507/mdbat"
+repository = "https://github.com/lhu540507/mdbat"
 license.workspace = true
 authors = ["glc"]
 edition.workspace = true
