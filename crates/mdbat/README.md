@@ -112,6 +112,8 @@ $ mdbat -p notes.md src/
 ## Building
 
 From the repository root: `cargo build -p mdbat`.  Building requires `libcurl`.
+See the [repository README](../../README.md#installing) for full install
+instructions and [how mdbat works](../../README.md#how-it-works).
 
 ## Licence
 
