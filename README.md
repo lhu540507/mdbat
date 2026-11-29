@@ -1,5 +1,8 @@
 # mdbat
 
+> [!IMPORTANT]
+> **ALPHA:** This project is highly vibe-coded and is still in the **alpha** stage. **Expect bugs.**
+
 *markdown for bat* — `cat` with superpowers: [mdcat] and [bat] fused into a single tool.
 
 [mdcat]: https://github.com/swsnr/mdcat
