@@ -1,7 +1,7 @@
 # mdbat
 
 > [!IMPORTANT]
-> **ALPHA:** This project is highly vibe-coded and is still in the **alpha** stage. **Expect bugs.**
+> This project is highly vibe-coded and is still in the **ALPHA** stage. **THERE WILL BE BUGS.**
 
 *markdown for bat* — `cat` with superpowers: [mdcat] and [bat] fused into a single tool.
 
