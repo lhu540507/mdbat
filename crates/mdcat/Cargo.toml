@@ -12,6 +12,10 @@ license.workspace = true
 authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+# Vendored subset of upstream mdcat: it keeps the upstream crate name,
+# which the upstream project owns on crates.io, so this crate is not
+# published; mdbat depends on it by path.
+publish = false
 
 [dependencies]
 anyhow = { version = "1.0.89", default-features = false, features = ["std"] }

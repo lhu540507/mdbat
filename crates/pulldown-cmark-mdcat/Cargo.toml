@@ -12,6 +12,10 @@ license.workspace = true
 authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+# Vendored copy of upstream pulldown-cmark-mdcat: it keeps the upstream
+# crate name, which the upstream project owns on crates.io, so this crate
+# is not published; mdbat depends on it by path.
+publish = false
 
 [features]
 default = ["svg", "image-processing"]

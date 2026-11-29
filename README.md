@@ -105,6 +105,12 @@ $ mdbat README.md
 There is no distro package yet, so install from source as above. Shell
 completions can be generated locally, e.g. `mdbat --completions bash`.
 
+mdbat is **not published to crates.io**: the `mdbat` crate name is taken by
+an unrelated project, and the vendored crates in this repository keep their
+upstream names (`mdcat`, `pulldown-cmark-mdcat`), which their upstream
+projects own — a crates.io release would need all three crates renamed, so
+`publish = false` is set. Install from source as above.
+
 ## How it works
 
 mdbat maps every input to one of two engines, renders it to ANSI text, adds

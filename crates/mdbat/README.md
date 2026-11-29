@@ -113,7 +113,9 @@ $ mdbat -p notes.md src/
 
 From the repository root: `cargo build -p mdbat`.  Building requires `libcurl`.
 See the [repository README](../../README.md#installing) for full install
-instructions and [how mdbat works](../../README.md#how-it-works).
+instructions and [how mdbat works](../../README.md#how-it-works). mdbat is
+not published to crates.io (`publish = false`): the crate name is taken and
+the vendored crates keep their upstream names, so install from source.
 
 ## Licence
 
