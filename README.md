@@ -190,3 +190,8 @@ Sebastian Wiesner and contributors.  [bat] is used as a library under
 MIT OR Apache-2.0.
 
 [pulldown-cmark-mdcat]: https://github.com/swsnr/mdcat
+
+## Thanks to
+
+* mdcat: https://github.com/swsnr/mdcat
+* bat: https://github.com/sharkdp/bat
