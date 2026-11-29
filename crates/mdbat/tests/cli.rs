@@ -87,6 +87,35 @@ mod cli {
     }
 
     #[test]
+    fn markdown_numbers_rendered_lines_not_source_lines() {
+        // Line numbers count the markdown engine's rendered lines, not the
+        // file's source lines: a paragraph's source lines are joined into
+        // one rendered line, and a rendered line that wraps in the terminal
+        // shows the frame with a blank number slot.
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("para.md");
+        let paragraph = "one two three four five seven";
+        std::fs::write(&file, format!("{paragraph} six\nseven\n\ntail\n")).unwrap();
+        let output = run_mbat(["-n", "-c", "--columns", "40", file.to_str().unwrap()]);
+        assert!(
+            output.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(
+            stdout.lines().collect::<Vec<_>>(),
+            vec![
+                "   1 one two three four five seven six",
+                "     seven",
+                "   2 ",
+                "   3 tail",
+            ],
+            "got: {stdout}"
+        );
+    }
+
+    #[test]
     fn markdown_file_header() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("sample.md");

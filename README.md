@@ -195,9 +195,11 @@ until the feature returns.
 * **Remote resources need network access** (the markdown engine can load
   them; `--local-only` forbids them). With images parked, a remote image
   shows its URL as link text instead of being fetched and rendered.
-* **Markdown line numbers count rendered lines, not source lines**: wrapped
-  lines keep the frame with an empty number slot, and a source line that
-  wraps counts once.
+* **Markdown line numbers count rendered lines, not source lines**: the
+  markdown engine joins a paragraph's source lines into one rendered line,
+  so a paragraph spanning several source lines gets a single number, and the
+  terminal rows a wrapped rendered line occupies show the frame with a blank
+  number slot (code blocks and list items get one number per rendered line).
 
 ## Licence
 
