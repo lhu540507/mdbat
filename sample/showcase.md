@@ -2,12 +2,13 @@
 
 ## Markup
 
-`mdcat` supports standard *inline* **markup** and block markup, even with syntax
+`mdbat` supports standard *inline* **markup** and block markup, even with syntax
 highlighting for code blocks.
 
-> Don't believe everything you read on the Internet.
+
+> Undertale is the definition of peak
 >
-> —Abraham Lincoln
+> —lhu540507
 
 ```rust
 fn main() {
@@ -17,7 +18,7 @@ fn main() {
 
 ## Specials
 
-`mdcat` prints hyperlinks:
+`mdbat` prints hyperlinks:
 
 Source: [Rust](https://www.rust-lang.org/)
 
